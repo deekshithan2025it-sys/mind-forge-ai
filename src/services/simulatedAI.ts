@@ -1,6 +1,5 @@
-import { AI_CURRICULUM, type CurriculumStep } from './curriculum';
+import type { CurriculumStep } from './curriculum';
 import { outlineFor } from './outlines';
-import { AI_EXTRAS } from './aiTutor';
 import type { DiagramId, Faq, Journey, Lesson, LessonTask, Mcq, Step, TaskFormat } from '../types';
 
 // Built-in lesson outline and fallback generator. The AI teacher (aiCurriculum.ts)
@@ -229,8 +228,4 @@ export function generateSummary(step: Step): string {
     `Assessments: ${mcq}; ${tasks}.`,
     `Key takeaway: ${step.lesson.takeaways[0]}`,
   ].join('\n\n');
-}
-
-export function aiReply(question: string, stepTitle: string): string {
-  return `Good question about "${question}". For "${stepTitle}", focus on connecting the concept to your tasks. Work through the lesson, then answer the MCQ.`;
 }

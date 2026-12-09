@@ -22,7 +22,7 @@ Requires Node.js 18 or newer.
 
 ## Turn on the AI teacher (recommended)
 
-1. In the project folder (next to package.json), create a file named `.env.local`.
+1. In the project folder (next to package.json), copy `.env.example` to a new file named `.env.local`.
 2. Add these lines, using your own Anthropic API key:
 
    VITE_ANTHROPIC_API_KEY=your-key-here
@@ -36,7 +36,7 @@ Keep your key private: it is used directly from the browser, which is suitable f
 ## Notes
 
 - Authentication, lesson generation, AI evaluation and chat are simulated in the browser.
-- Data is stored in localStorage (key `mindforge-ai-v2`).
+- Data is stored in localStorage (key `mindforge-ai-v3`).
 - Connect FastAPI, MySQL and an AI API later through `src/services/simulatedAI.ts` and `src/store.ts`.
 
 ## Accounts and data

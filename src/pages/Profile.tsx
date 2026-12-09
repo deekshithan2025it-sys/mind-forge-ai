@@ -3,14 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
 import { currentAccount, setState, useAppState } from '../store';
 import { calcAge } from '../services/marks';
+import type { Account } from '../types';
 
 const GENDERS = ['Female', 'Male', 'Other', 'Prefer not to say'];
 
+// The page is only rendered inside <Private>, so an account always exists here.
+// Splitting it keeps every hook call unconditional (rules of hooks).
 export function Profile() {
+  const acc = currentAccount(useAppState());
+  return acc ? <ProfileForm acc={acc} /> : null;
+}
+
+function ProfileForm({ acc }: { acc: Account }) {
   const nav = useNavigate();
   const state = useAppState();
-  const acc = currentAccount(state);
-  if (!acc) return null;
 
   const [form, setForm] = useState({ name: acc.name, email: acc.email, country: acc.country, mobile: acc.mobile, dob: acc.dob, gender: acc.gender });
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
