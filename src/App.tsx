@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { Award, Bookmark, History, LayoutDashboard, LogOut, Plus, Settings as SettingsIcon, Sparkles, User } from 'lucide-react';
+import { Award, Bookmark, History, LayoutDashboard, LogOut, Mic, Plus, Settings as SettingsIcon, Sparkles, User } from 'lucide-react';
 import { currentAccount, FONT_FAMILY, setState, useAppState } from './store';
 import { SearchBox } from './components/SearchBox';
 import { ActiveTime } from './components/ActiveTime';
@@ -14,6 +14,10 @@ import { Profile } from './pages/Profile';
 import { Settings } from './pages/Settings';
 import { Library } from './pages/Library';
 import { Certificates, CertificateView } from './pages/Certificates';
+import { InterviewSetup } from './pages/interview/Setup';
+import { InterviewSession } from './pages/interview/Session';
+import { InterviewReport } from './pages/interview/Report';
+import { InterviewHistory } from './pages/interview/History';
 
 function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
@@ -37,6 +41,7 @@ function Shell({ children }: { children: ReactNode }) {
         <NavLink to="/create" className={linkClass}><Plus size={18} />New Journey</NavLink>
         <NavLink to="/library" className={linkClass}><Bookmark size={18} />Library</NavLink>
         <NavLink to="/certificates" className={linkClass}><Award size={18} />Certificates</NavLink>
+        <NavLink to="/interview" className={linkClass}><Mic size={18} />Mock Interview</NavLink>
         <NavLink to="/profile" className={linkClass}><User size={18} />Profile</NavLink>
         <NavLink to="/settings" className={linkClass}><SettingsIcon size={18} />Settings</NavLink>
         <NavLink to="/history" className={linkClass}><History size={18} />History</NavLink>
@@ -86,6 +91,10 @@ export default function App() {
       <Route path="/library" element={<Private><Library /></Private>} />
       <Route path="/certificates" element={<Private><Certificates /></Private>} />
       <Route path="/certificates/:id" element={<Private><CertificateView /></Private>} />
+      <Route path="/interview" element={<Private><InterviewSetup /></Private>} />
+      <Route path="/interview/session" element={<Private><InterviewSession /></Private>} />
+      <Route path="/interview/history" element={<Private><InterviewHistory /></Private>} />
+      <Route path="/interview/report/:id" element={<Private><InterviewReport /></Private>} />
       <Route path="/profile" element={<Private><Profile /></Private>} />
       <Route path="/settings" element={<Private><Settings /></Private>} />
       <Route path="/journeys/:id" element={<Private><JourneyRoadmap /></Private>} />

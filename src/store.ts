@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, FontFamilyKey, Journey, Settings, Step, UserPreferences } from './types';
+import type { AppState, FontFamilyKey, InterviewRecord, Journey, Settings, Step, UserPreferences } from './types';
 import { applyCompletion } from './services/completion';
 
 // Central state store backed by localStorage. Replace persistence with
@@ -7,7 +7,7 @@ import { applyCompletion } from './services/completion';
 const KEY = 'mindforge-ai-v3';
 
 export const DEFAULT_SETTINGS: Settings = { language: 'English', fontSize: 16, fontFamily: 'default' };
-export const DEFAULT_PREFERENCES: UserPreferences = { theme: 'dark', readAloud: true, voiceSearch: true, largeText: false, readAloudAccent: 'en-US' };
+export const DEFAULT_PREFERENCES: UserPreferences = { theme: 'dark', readAloud: true, voiceSearch: true, largeText: false, readAloudAccent: 'en-US', interviewVoice: true };
 export const FONT_FAMILY: Record<FontFamilyKey, string> = {
   default: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif',
   serif: 'Georgia, "Times New Roman", serif',
@@ -24,6 +24,7 @@ const EMPTY: AppState = {
   accounts: [],
   journeys: [],
   reminders: [],
+  interviews: [],
   settings: DEFAULT_SETTINGS,
   preferences: DEFAULT_PREFERENCES,
 };
@@ -75,6 +76,21 @@ export function myJourneys(s: AppState): Journey[] {
 
 export function myStepsWith(s: AppState): { journey: Journey; step: Step }[] {
   return myJourneys(s).flatMap((journey) => journey.steps.map((step) => ({ journey, step })));
+}
+
+export function myInterviews(s: AppState): InterviewRecord[] {
+  return s.interviews
+    .filter((r) => r.ownerEmail === s.session && !r.abandonedAt)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+// Question ids this student has been asked, including in abandoned interviews.
+export function askedQuestionIds(s: AppState): Set<string> {
+  return new Set(s.interviews.filter((r) => r.ownerEmail === s.session).flatMap((r) => r.questions.map((q) => q.id)));
+}
+
+export function updateInterview(id: string, fn: (r: InterviewRecord) => InterviewRecord) {
+  setState((s) => ({ ...s, interviews: s.interviews.map((r) => (r.id === id ? fn(r) : r)) }));
 }
 
 export function updateJourney(journeyId: string, fn: (j: Journey) => Journey) {

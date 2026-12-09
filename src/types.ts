@@ -136,6 +136,7 @@ export interface UserPreferences {
   voiceSearch: boolean;
   largeText: boolean;
   readAloudAccent: ReadAloudAccent;
+  interviewVoice: boolean;   // the mock interviewer reads questions aloud
 }
 
 export interface AppState {
@@ -145,4 +146,66 @@ export interface AppState {
   journeys: Journey[];
   reminders: Reminder[];
   settings: Settings;
+  interviews: InterviewRecord[];
+}
+
+// ---- AI Mock Interview ----
+// Evaluations are mock placeholders until a real AI service is connected.
+export type InterviewCategory = 'technical' | 'hr' | 'behavioral' | 'general';
+export type InterviewDifficulty = 'beginner' | 'intermediate' | 'advanced';
+export type InterviewRole = 'python' | 'java' | 'frontend' | 'backend' | 'fullstack' | 'aiml' | 'data';
+
+// Resolved settings stored with each interview. Labels hold the student's own text for
+// "Others" choices. Older records have no labels, so the preset labels are used.
+export interface InterviewConfig {
+  category: InterviewCategory;       // which question bank is used
+  categoryLabel?: string;            // what the student asked for, if custom
+  difficulty: InterviewDifficulty;
+  difficultyLabel?: string;
+  role: InterviewRole | null;        // null when no job role applies or none matched
+  roleLabel?: string | null;
+  count: number;
+  notes?: string[];                  // fallback notes, shown to the student when present
+}
+
+export interface InterviewQuestion {
+  id: string;
+  text: string;
+  category: InterviewCategory;
+  difficulty: InterviewDifficulty;
+  role?: InterviewRole;      // set for role-specific technical questions
+  modelAnswer: string;       // reference answer shown as a stronger example
+}
+
+export interface QuestionEvaluation {
+  relevance: number;         // 0 to 10
+  accuracy: number | null;   // null for non-technical questions
+  completeness: number;      // 0 to 10
+  clarity: number;           // 0 to 10
+  overall: number;           // 0 to 10
+  strengths: string[];
+  missingConcepts: string[];
+  suggestions: string[];
+  strongerExample: string;
+}
+
+export interface InterviewAnswer {
+  questionId: string;
+  text: string;
+  timedOut: boolean;
+  evaluation?: QuestionEvaluation;
+}
+
+export interface InterviewRecord {
+  id: string;
+  ownerEmail: string;
+  config: InterviewConfig;
+  questions: InterviewQuestion[];
+  answers: InterviewAnswer[];
+  startedAt: string;
+  completedAt?: string;
+  overall?: number;          // average of question scores, 0 to 10
+  progress?: { index: number; reviewing: boolean };  // where the student is, kept across refreshes
+  abandonedAt?: string;      // set when a newer interview replaces this unfinished one
+  evaluator: 'mock' | 'ai';         // 'ai' once a real evaluation service is connected
 }
