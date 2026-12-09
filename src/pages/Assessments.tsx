@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { updateJourney, updateStep, useAppState } from '../store';
+import { myJourney, updateJourney, updateStep, useAppState } from '../store';
 import { finalQuestions, finalTasks } from '../services/simulatedAI';
 import { canResubmit, finalReadyToFinish, finalTaken, journeyCertificateEligible } from '../services/completion';
 import { TaskPanel } from '../components/TaskPanel';
@@ -68,7 +68,7 @@ function NotFound() {
 export function McqPage() {
   const { id, n } = useParams();
   const nav = useNavigate();
-  const journey = useAppState().journeys.find((x) => x.id === id);
+  const journey = myJourney(useAppState(), id);
   const [resubmitting, setResubmitting] = useState(false);
   const idx = Number(n) - 1;
   const step = journey?.steps[idx];
@@ -125,7 +125,7 @@ export function McqPage() {
 export function FinalPage() {
   const { id } = useParams();
   const nav = useNavigate();
-  const journey = useAppState().journeys.find((x) => x.id === id);
+  const journey = myJourney(useAppState(), id);
   const [resubmittingMcq, setResubmittingMcq] = useState(false);
   if (!journey) return <NotFound />;
   const j = journey;

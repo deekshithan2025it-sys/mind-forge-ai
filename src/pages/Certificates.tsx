@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { Award, Printer } from 'lucide-react';
-import { currentAccount, myJourneys, useAppState } from '../store';
+import { currentAccount, myJourney, myJourneys, useAppState } from '../store';
 import { finalTotal, journeyCertificateEligible, journeyMarks, journeyProgress } from '../services/completion';
 
 export function Certificates() {
@@ -62,7 +62,7 @@ export function CertificateView() {
   const { id } = useParams();
   const state = useAppState();
   const acc = currentAccount(state);
-  const journey = state.journeys.find((j) => j.id === id && j.ownerEmail === state.session);
+  const journey = myJourney(state, id);
 
   if (!acc || !journey || !journeyCertificateEligible(journey)) {
     return (

@@ -1,6 +1,6 @@
 import { outlineFor } from './outlines';
 import { askTeacher } from './llm';
-import { assembleJourney, buildMcqs, genericStep, GENERIC_STAGES, makeStep, templateSource, templateTasks, type Stage, type StepSource } from './simulatedAI';
+import { assembleJourney, buildMcqs, genericStep, makeStep, templateSource, templateTasks, type Stage, type StepSource } from './simulatedAI';
 import type { Journey, LessonSection, LessonTask, Mcq, TaskFormat } from '../types';
 
 // Writes each lesson with the AI teacher: teaching sections, worked example,

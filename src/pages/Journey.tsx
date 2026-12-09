@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Bookmark, CheckCircle2, ChevronLeft, ChevronRight, Circle, ClipboardCheck, FileText, PlayCircle, Printer, Save, Send, Volume2, VolumeX, Wrench, type LucideIcon } from 'lucide-react';
-import { setState, updateJourney, updateStep, useAppState } from '../store';
+import { myJourney, setState, updateJourney, updateStep, useAppState } from '../store';
 import { reenroll } from '../services/reenroll';
 import { generateSummary } from '../services/simulatedAI';
 import { replyTo } from '../services/tutor';
@@ -24,7 +24,7 @@ const ASSESS: Record<AssessStatus, string> = { not_attempted: 'Not attempted', i
 export function JourneyRoadmap() {
   const { id } = useParams();
   const nav = useNavigate();
-  const journey = useAppState().journeys.find((x) => x.id === id);
+  const journey = myJourney(useAppState(), id);
   if (!journey) {
     return <p className="text-slate-400">Journey not found. <Link className="text-purple-400" to="/">Back to dashboard</Link></p>;
   }
@@ -114,7 +114,7 @@ export function JourneyRoadmap() {
 
 export function StepWorkspace() {
   const { id, n } = useParams();
-  const journey = useAppState().journeys.find((x) => x.id === id);
+  const journey = myJourney(useAppState(), id);
   const idx = Number(n) - 1;
   const step = journey?.steps[idx];
   const [question, setQuestion] = useState('');

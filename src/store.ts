@@ -84,3 +84,8 @@ export function updateJourney(journeyId: string, fn: (j: Journey) => Journey) {
 export function updateStep(journeyId: string, index: number, fn: (s: Step) => Step) {
   updateJourney(journeyId, (j) => ({ ...j, steps: j.steps.map((st, i) => (i === index ? applyCompletion(fn(st)) : st)) }));
 }
+
+// Finds a journey by id, but only if it belongs to the signed-in account.
+export function myJourney(s: AppState, id: string | undefined): Journey | undefined {
+  return s.journeys.find((j) => j.id === id && j.ownerEmail === s.session);
+}
