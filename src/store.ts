@@ -1,0 +1,86 @@
+import { useSyncExternalStore } from 'react';
+import type { AppState, FontFamilyKey, Journey, Settings, Step, UserPreferences } from './types';
+import { applyCompletion } from './services/completion';
+
+// Central state store backed by localStorage. Replace persistence with
+// FastAPI/MySQL calls later without changing the pages.
+const KEY = 'mindforge-ai-v3';
+
+export const DEFAULT_SETTINGS: Settings = { language: 'English', fontSize: 16, fontFamily: 'default' };
+export const DEFAULT_PREFERENCES: UserPreferences = { theme: 'dark', readAloud: true, voiceSearch: true, largeText: false, readAloudAccent: 'en-US' };
+export const FONT_FAMILY: Record<FontFamilyKey, string> = {
+  default: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  palatino: '"Palatino Linotype", Palatino, "Book Antiqua", serif',
+  verdana: 'Verdana, Geneva, sans-serif',
+  trebuchet: '"Trebuchet MS", Helvetica, sans-serif',
+  arial: 'Arial, Helvetica, sans-serif',
+  mono: 'Consolas, ui-monospace, Menlo, monospace',
+  courier: '"Courier New", Courier, monospace',
+};
+
+const EMPTY: AppState = {
+  session: null,
+  accounts: [],
+  journeys: [],
+  reminders: [],
+  settings: DEFAULT_SETTINGS,
+  preferences: DEFAULT_PREFERENCES,
+};
+
+// Saved state is merged with defaults so new preference keys always exist.
+function load(): AppState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return EMPTY;
+    const saved = JSON.parse(raw) as Partial<AppState>;
+    return {
+      ...EMPTY,
+      ...saved,
+      settings: { ...DEFAULT_SETTINGS, ...saved.settings },
+      preferences: { ...DEFAULT_PREFERENCES, ...saved.preferences },
+    };
+  } catch {
+    return EMPTY;
+  }
+}
+
+let state: AppState = load();
+const listeners = new Set<() => void>();
+
+export function setState(update: (s: AppState) => AppState) {
+  state = update(state);
+  localStorage.setItem(KEY, JSON.stringify(state));
+  listeners.forEach((l) => l());
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+export function useAppState(): AppState {
+  return useSyncExternalStore(subscribe, () => state);
+}
+
+export function currentAccount(s: AppState) {
+  return s.accounts.find((a) => a.email === s.session) ?? null;
+}
+
+export function myJourneys(s: AppState): Journey[] {
+  return s.journeys.filter((j) => j.ownerEmail === s.session);
+}
+
+export function myStepsWith(s: AppState): { journey: Journey; step: Step }[] {
+  return myJourneys(s).flatMap((journey) => journey.steps.map((step) => ({ journey, step })));
+}
+
+export function updateJourney(journeyId: string, fn: (j: Journey) => Journey) {
+  setState((s) => ({ ...s, journeys: s.journeys.map((j) => (j.id === journeyId ? fn(j) : j)) }));
+}
+
+export function updateStep(journeyId: string, index: number, fn: (s: Step) => Step) {
+  updateJourney(journeyId, (j) => ({ ...j, steps: j.steps.map((st, i) => (i === index ? applyCompletion(fn(st)) : st)) }));
+}
