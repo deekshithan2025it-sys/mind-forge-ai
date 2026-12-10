@@ -1,0 +1,188 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Design tokens. Each value is an RGB triplet so Tailwind can apply opacity
+ * (see tailwind.config.js). Dark is the default; body.theme-light swaps the set.
+ */
+:root {
+  --canvas: 10 16 38;
+  --surface: 17 26 62;
+  --surface-2: 27 39 86;
+  --line: 44 58 110;
+  --fg: 241 245 252;
+  --fg-muted: 183 194 216;
+  --fg-subtle: 129 144 176;
+  --accent: 139 92 246;
+  --accent-strong: 217 70 160;
+  --on-accent: 255 255 255;
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  --danger: 248 113 113;
+  color-scheme: dark;
+}
+
+body.theme-light {
+  --canvas: 243 245 250;
+  --surface: 255 255 255;
+  --surface-2: 238 241 248;
+  --line: 218 223 235;
+  --fg: 17 24 39;
+  --fg-muted: 71 85 105;
+  --fg-subtle: 107 120 143;
+  --accent: 109 40 217;
+  --accent-strong: 190 24 93;
+  --on-accent: 255 255 255;
+  --success: 4 120 87;
+  --warning: 180 83 9;
+  --danger: 185 28 28;
+  color-scheme: light;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-line bg-surface p-6 shadow-card;
+  }
+  .card-interactive {
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-lg;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-strong px-4 py-2 text-sm font-semibold text-on-accent shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 px-4 py-2 text-sm font-semibold text-fg transition hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 rounded-xl border border-line bg-transparent px-4 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent;
+  }
+  .input {
+    @apply w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30;
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.18em] text-accent;
+  }
+  .nav-group-label {
+    @apply px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-fg-subtle;
+  }
+}
+
+body {
+  @apply bg-canvas text-fg-muted antialiased;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  background-image:
+    radial-gradient(1100px 560px at 0% -12%, rgb(var(--accent) / 0.14), transparent 60%),
+    radial-gradient(900px 480px at 105% 0%, rgb(var(--accent-strong) / 0.10), transparent 60%);
+  background-attachment: fixed;
+}
+
+body.theme-light {
+  background-image: radial-gradient(1000px 480px at 0% -12%, rgb(var(--accent) / 0.07), transparent 60%);
+}
+
+::selection {
+  background: rgb(var(--accent) / 0.3);
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+/* Print / Save as PDF: only the element with id "print-area" is printed */
+@media print {
+  body { background-image: none; }
+  body * { visibility: hidden !important; }
+  #print-area, #print-area * { visibility: visible !important; }
+  #print-area { position: absolute; left: 0; top: 0; width: 100%; background: #fff !important; box-shadow: none !important; border: none !important; }
+  #print-area * { color: #111 !important; background: transparent !important; }
+}
+
+/* Large text: body font size is increased in App.tsx; headings scale with it */
+body.theme-large-text h1 { line-height: 1.2; }
+
+/* Interviewer room animations. Global reduced-motion rule above turns these off. */
+.eyelid {
+  transform: scaleY(0);
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: blink 6s infinite;
+}
+@keyframes blink {
+  0%, 90%, 100% { transform: scaleY(0); }
+  93% { transform: scaleY(1); }
+  96% { transform: scaleY(0); }
+}
+.breathe {
+  animation: breathe 5s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
+}
+.idle-sway {
+  animation: sway 9s ease-in-out infinite;
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-0.8deg); }
+  50% { transform: rotate(0.8deg); }
+}
+.float-anim {
+  animation: float 7s ease-in-out infinite;
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(4deg); }
+}
+.circuit-flow {
+  stroke-dasharray: 6 10;
+  animation: flow 4s linear infinite;
+}
+@keyframes flow {
+  to { stroke-dashoffset: -32; }
+}
+.twinkle {
+  animation: twinkle 4s ease-in-out infinite;
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.9; }
+}
+
+/* Mouth movement while the interviewer speaks */
+.mouth-open {
+  transform: scaleY(0);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: opacity 0.15s;
+}
+.talking .mouth-open {
+  animation: talk 0.24s ease-in-out infinite alternate;
+}
+.talking .mouth-closed {
+  opacity: 0;
+}
+@keyframes talk {
+  from { transform: scaleY(0.2); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talking .mouth-open {
+    animation: none;
+    transform: scaleY(0.5);
+  }
+}
