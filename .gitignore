@@ -1,0 +1,4 @@
+# Only the frontend is tracked in this repository.
+# backend/ has its own repository in backend/.git.
+backend/
+.vite/
