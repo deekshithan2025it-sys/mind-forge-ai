@@ -99,11 +99,9 @@ export interface Journey {
   finalTaskAttempts?: number;
 }
 
-// One account per email address. Passwords are stored in plain text in this
-// browser-only prototype; a FastAPI backend must store salted hashes instead.
+// The signed-in user's profile, loaded from the backend. Passwords are never stored in the browser.
 export interface Account {
   email: string;
-  password: string;
   name: string;
   country: string;
   mobile: string;

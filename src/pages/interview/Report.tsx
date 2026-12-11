@@ -5,6 +5,8 @@ import { buildInterview, categoryText, difficultyText, EVALUATION_LABEL, roleTex
 import { AnswerReview } from '../../components/interview/AnswerReview';
 import { MockBadge } from '../../components/interview/MockBadge';
 import { ScoreBar } from '../../components/interview/ScoreBar';
+import { ApiError } from '../../services/api';
+import { createRemoteInterview, reportSyncError } from '../../services/sync';
 
 function List({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
@@ -42,11 +44,15 @@ export function InterviewReport() {
   const s = summarise(record);
   const { config } = record;
 
-  function retake() {
+  async function retake() {
     if (!state.session) return;
-    const fresh = buildInterview(config, state.session, askedQuestionIds(state));
-    setState((st) => ({ ...st, interviews: [fresh, ...st.interviews] }));
-    nav('/interview/session');
+    try {
+      const saved = await createRemoteInterview(buildInterview(config, state.session, askedQuestionIds(state)));
+      setState((st) => ({ ...st, interviews: [saved, ...st.interviews] }));
+      nav('/interview/session');
+    } catch (err) {
+      reportSyncError(err instanceof ApiError ? `Could not start a new interview. ${err.message}` : 'Could not start a new interview. Please try again.');
+    }
   }
 
   return (

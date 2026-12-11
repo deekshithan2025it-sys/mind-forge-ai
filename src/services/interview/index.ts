@@ -1,6 +1,7 @@
 import { uid } from '../simulatedAI';
 import { questionPool } from './questionBank';
 import { mockEvaluator, type AnswerEvaluator } from './evaluator';
+import { submitRemoteInterview } from '../sync';
 
 // Shown wherever a score or feedback appears.
 export const EVALUATION_LABEL = 'Mock Evaluation – Not AI Generated';
@@ -21,9 +22,6 @@ import type {
 // set evaluator to 'ai'. Do not call an AI provider from the browser with a secret key.
 
 export const QUESTION_SECONDS = 120;
-
-// Simulated network delay so the loading state can be seen during testing.
-const MOCK_DELAY_MS = 1200;
 
 export const CATEGORY_LABEL: Record<InterviewCategory, string> = {
   technical: 'Technical Interview',
@@ -85,16 +83,10 @@ export function buildInterview(config: InterviewConfig, ownerEmail: string, aske
   };
 }
 
-const round1 = (n: number) => Math.round(n * 10) / 10;
-
-// Evaluates every answer. Currently mock only; see the header comment above.
-export async function submitInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number }> {
-  await new Promise((resolve) => window.setTimeout(resolve, MOCK_DELAY_MS));
-  const answers = await Promise.all(
-    record.answers.map(async (a, i) => ({ ...a, evaluation: await evaluator.evaluate(record.questions[i], a.text) })),
-  );
-  const overall = round1(answers.reduce((sum, a) => sum + (a.evaluation?.overall ?? 0), 0) / answers.length);
-  return { answers, overall };
+// Saves the answers and asks the backend to evaluate them. The backend currently uses
+// the mock evaluator (backend/app/services/evaluation.py).
+export function submitInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number }> {
+  return submitRemoteInterview(record);
 }
 
 export interface InterviewSummary {

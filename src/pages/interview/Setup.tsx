@@ -24,6 +24,8 @@ import {
 } from '../../services/interview/setup';
 import { SelectField, TextField, type SelectOption } from '../../components/interview/FormFields';
 import type { InterviewCategory, InterviewDifficulty, InterviewRole } from '../../types';
+import { ApiError } from '../../services/api';
+import { createRemoteInterview } from '../../services/sync';
 
 // The form is kept for this browser tab, so moving around the app and back keeps the choices.
 const DRAFT_KEY = 'mindforge-interview-setup';
@@ -74,23 +76,28 @@ export function InterviewSetup() {
   // Field errors show after the first Start attempt, or while a custom field is being typed in.
   const showError = (key: keyof SetupErrors) => Boolean(errors[key]) && (attempted || form[key] !== '');
 
-  function start() {
+  async function start() {
     setAttempted(true);
     const email = state.session;
     if (!email) return setError('Please log in again to start an interview.');
     if (!result.ok) return;
     if (inProgress && !window.confirm('You have an interview in progress. Starting a new one will end it. Continue?')) return;
     const now = new Date().toISOString();
-    const record = buildInterview(result.config, email, askedQuestionIds(state));
-    setState((s) => ({
-      ...s,
-      // The unfinished interview is kept for the record but can no longer be resumed.
-      interviews: [
-        record,
-        ...s.interviews.map((r) => (r.ownerEmail === email && !r.completedAt && !r.abandonedAt ? { ...r, abandonedAt: now } : r)),
-      ],
-    }));
-    nav('/interview/session');
+    try {
+      // Saved first, so the interview uses the id the server assigns.
+      const saved = await createRemoteInterview(buildInterview(result.config, email, askedQuestionIds(state)));
+      setState((s) => ({
+        ...s,
+        // The unfinished interview is kept for the record but can no longer be resumed.
+        interviews: [
+          saved,
+          ...s.interviews.map((r) => (r.ownerEmail === email && !r.completedAt && !r.abandonedAt ? { ...r, abandonedAt: now } : r)),
+        ],
+      }));
+      nav('/interview/session');
+    } catch (err) {
+      setError(err instanceof ApiError ? `Could not start the interview. ${err.message}` : 'Could not start the interview. Please try again.');
+    }
   }
 
   const roleVisible = roleIsNeeded(form);

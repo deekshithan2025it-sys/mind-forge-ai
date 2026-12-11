@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Award, Bookmark, CheckCircle2, ChevronLeft, ChevronRight, Circle, ClipboardCheck, FileText, PlayCircle, Printer, Save, Send, Volume2, VolumeX, Wrench, type LucideIcon } from 'lucide-react';
 import { myJourney, setState, updateJourney, updateStep, useAppState } from '../store';
 import { reenroll } from '../services/reenroll';
+import { createRemoteJourney, reportSyncError } from '../services/sync';
 import { generateSummary } from '../services/simulatedAI';
 import { replyTo } from '../services/tutor';
 import { marksOf } from '../services/marks';
@@ -64,8 +65,12 @@ export function JourneyRoadmap() {
             onClick={() => {
               if (!window.confirm('Start a new attempt at this course?')) return;
               const fresh = reenroll(journey);
-              setState((s) => ({ ...s, journeys: [fresh, ...s.journeys] }));
-              nav(`/journeys/${fresh.id}`);
+              createRemoteJourney(fresh)
+                .then((saved) => {
+                  setState((s) => ({ ...s, journeys: [saved, ...s.journeys] }));
+                  nav(`/journeys/${saved.id}`);
+                })
+                .catch(() => reportSyncError('Could not start a new attempt. Check your connection and try again.'));
             }}
           >
             Re-enroll

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { FONT_FAMILY, setState, useAppState } from '../store';
+import { FONT_FAMILY, setPreferences, setState, useAppState } from '../store';
 import type { FontFamilyKey, ReadAloudAccent, Settings as SettingsT, UserPreferences } from '../types';
 import { accentStatus, speak } from '../services/speech';
 
@@ -55,7 +55,7 @@ export function Settings() {
   }, []);
 
   const updateSettings = (patch: Partial<SettingsT>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
-  const updatePrefs = (patch: Partial<UserPreferences>) => setState((s) => ({ ...s, preferences: { ...s.preferences, ...patch } }));
+  const updatePrefs = (patch: Partial<UserPreferences>) => setPreferences(patch);
   const accent = accentStatus(preferences.readAloudAccent);
 
   const themeButton = (value: UserPreferences['theme'], icon: JSX.Element, label: string) => (

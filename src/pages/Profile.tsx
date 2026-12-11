@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Trash2 } from 'lucide-react';
-import { currentAccount, setState, useAppState } from '../store';
+import { currentAccount, useAppState } from '../store';
 import { calcAge } from '../services/marks';
+import { ApiError } from '../services/api';
+import { changePassword as changePasswordOnServer, deleteAccount as deleteAccountOnServer, updateProfile } from '../services/session';
 import type { Account } from '../types';
 
 const GENDERS = ['Female', 'Male', 'Other', 'Prefer not to say'];
@@ -24,48 +26,40 @@ function ProfileForm({ acc }: { acc: Account }) {
   const age = calcAge(form.dob);
   const oldEmail = acc.email;
 
-  function saveProfile(e: FormEvent) {
+  async function saveProfile(e: FormEvent) {
     e.preventDefault();
-    const newEmail = form.email.trim().toLowerCase();
     if (form.name.trim().length < 2) return setMsg('Please enter your name.');
-    if (!/^\S+@\S+\.\S+$/.test(newEmail)) return setMsg('Please enter a valid email address.');
-    if (newEmail !== oldEmail && state.accounts.some((a) => a.email === newEmail)) return setMsg('That email is already used by another account.');
     if (form.mobile && !/^\+?[0-9 ]{7,15}$/.test(form.mobile)) return setMsg('Please enter a valid mobile number.');
-
-    // Changing the email moves the account, its journeys, reminders and session together.
-    setState((s) => ({
-      ...s,
-      session: s.session === oldEmail ? newEmail : s.session,
-      accounts: s.accounts.map((a) =>
-        a.email === oldEmail ? { ...a, name: form.name.trim(), email: newEmail, country: form.country, mobile: form.mobile, dob: form.dob, gender: form.gender } : a,
-      ),
-      journeys: s.journeys.map((j) => (j.ownerEmail === oldEmail ? { ...j, ownerEmail: newEmail } : j)),
-      reminders: s.reminders.map((r) => (r.ownerEmail === oldEmail ? { ...r, ownerEmail: newEmail } : r)),
-    }));
-    setForm((f) => ({ ...f, email: newEmail, name: f.name.trim() }));
-    setMsg('Profile saved.');
+    try {
+      await updateProfile({ name: form.name.trim(), country: form.country, mobile: form.mobile, dob: form.dob, gender: form.gender });
+      setForm((f) => ({ ...f, name: f.name.trim() }));
+      setMsg('Profile saved.');
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : 'Could not save your profile. Please try again.');
+    }
   }
 
-  function changePassword(e: FormEvent) {
+  async function changePassword(e: FormEvent) {
     e.preventDefault();
-    if (pw.current !== acc!.password) return setMsg('Your current password is incorrect.');
     if (pw.next.length < 6) return setMsg('The new password must be at least 6 characters.');
     if (pw.next !== pw.confirm) return setMsg('The new passwords do not match.');
-    setState((s) => ({ ...s, accounts: s.accounts.map((a) => (a.email === oldEmail ? { ...a, password: pw.next } : a)) }));
-    setPw({ current: '', next: '', confirm: '' });
-    setMsg('Password updated.');
+    try {
+      await changePasswordOnServer(pw.current, pw.next);
+      setPw({ current: '', next: '', confirm: '' });
+      setMsg('Password updated.');
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : 'Could not change your password. Please try again.');
+    }
   }
 
-  function deleteAccount() {
+  async function deleteAccount() {
     if (!window.confirm('Delete your account, journeys, certificates and reminders? This cannot be undone.')) return;
-    setState((s) => ({
-      ...s,
-      session: null,
-      accounts: s.accounts.filter((a) => a.email !== oldEmail),
-      journeys: s.journeys.filter((j) => j.ownerEmail !== oldEmail),
-      reminders: s.reminders.filter((r) => r.ownerEmail !== oldEmail),
-    }));
-    nav('/login');
+    try {
+      await deleteAccountOnServer();
+      nav('/login');
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : 'Could not delete your account. Please try again.');
+    }
   }
 
   return (
@@ -85,7 +79,8 @@ function ProfileForm({ acc }: { acc: Account }) {
         </div>
         <div>
           <label className="mb-1 block text-xs text-fg-muted">Email</label>
-          <input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <input className="input" type="email" value={form.email} readOnly aria-describedby="email-note" />
+          <span id="email-note" className="text-xs text-fg-subtle">Your sign-in email cannot be changed yet.</span>
         </div>
         <div>
           <label className="mb-1 block text-xs text-fg-muted">Country</label>

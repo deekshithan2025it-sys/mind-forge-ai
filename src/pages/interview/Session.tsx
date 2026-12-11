@@ -2,7 +2,7 @@ import { InterviewerStage } from '../../components/interview/InterviewerStage';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2, Mic, MicOff, Repeat, Volume2, VolumeX } from 'lucide-react';
-import { myInterviews, setState, updateInterview, useAppState } from '../../store';
+import { myInterviews, setPreferences, setState, updateInterview, useAppState } from '../../store';
 import { categoryText, difficultyText, EVALUATION_LABEL, QUESTION_SECONDS, roleText, submitInterview } from '../../services/interview';
 import {
   INTERVIEWER_NAME,
@@ -170,7 +170,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
       stopSpeaking();
       stopListening();
     }
-    setState((s) => ({ ...s, preferences: { ...s.preferences, interviewVoice: !s.preferences.interviewVoice } }));
+    setPreferences({ interviewVoice: !voiceOn });
   }
 
   async function submit() {

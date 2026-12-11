@@ -1,7 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { Award, Bookmark, History, LayoutDashboard, LogOut, Mic, Plus, Settings as SettingsIcon, Sparkles, User } from 'lucide-react';
-import { currentAccount, FONT_FAMILY, setState, useAppState } from './store';
+import { currentAccount, FONT_FAMILY, useAppState } from './store';
+import { hasToken } from './services/api';
+import { loadRemoteData, signOut } from './services/session';
+import { clearSyncError, reportSyncError, useSyncError } from './services/sync';
 import { SearchBox } from './components/SearchBox';
 import { ActiveTime } from './components/ActiveTime';
 import { Auth } from './pages/Auth';
@@ -47,6 +50,7 @@ function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
   const state = useAppState();
   const acc = currentAccount(state);
+  const syncError = useSyncError();
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `group flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition ${
@@ -97,7 +101,7 @@ function Shell({ children }: { children: ReactNode }) {
             )}
             <button
               onClick={() => {
-                setState((s) => ({ ...s, session: null }));
+                signOut();
                 nav('/login');
               }}
               className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-2 hover:text-fg"
@@ -108,7 +112,15 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 px-4 py-8 md:px-10 md:py-10">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-6xl">
+          {syncError && (
+            <div role="alert" className="mb-6 flex items-start justify-between gap-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+              <span>{syncError}</span>
+              <button className="btn-ghost !py-1" onClick={clearSyncError}>Dismiss</button>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );
@@ -116,11 +128,17 @@ function Shell({ children }: { children: ReactNode }) {
 
 function Private({ children }: { children: ReactNode }) {
   const state = useAppState();
-  return currentAccount(state) ? <Shell>{children}</Shell> : <Navigate to="/login" replace />;
+  return currentAccount(state) && hasToken() ? <Shell>{children}</Shell> : <Navigate to="/login" replace />;
 }
 
 export default function App() {
   const { settings, preferences } = useAppState();
+
+  // Refresh this user's data from the backend whenever the app opens with a saved sign-in.
+  useEffect(() => {
+    if (!hasToken()) return;
+    loadRemoteData().catch(() => reportSyncError('Could not load your data from the server. Check that the backend is running.'));
+  }, []);
 
   // Apply theme, large text, font size and font type to the whole page.
   useEffect(() => {

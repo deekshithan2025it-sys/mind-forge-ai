@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Trash2 } from 'lucide-react';
 import { myStepsWith, setState, useAppState } from '../store';
-import { uid } from '../services/simulatedAI';
+import { createRemoteReminder, deleteRemoteReminder, reportSyncError } from '../services/sync';
 
 export function Library() {
   const state = useAppState();
@@ -16,15 +16,26 @@ export function Library() {
   const [at, setAt] = useState('');
   const now = new Date().toISOString().slice(0, 16);
 
-  function addReminder(e: FormEvent) {
+  async function addReminder(e: FormEvent) {
     e.preventDefault();
     if (!title.trim() || !at) return;
-    setState((s) => ({
-      ...s,
-      reminders: [...s.reminders, { id: uid(), ownerEmail: s.session ?? '', title: title.trim(), at }],
-    }));
-    setTitle('');
-    setAt('');
+    try {
+      const saved = await createRemoteReminder(state.session ?? '', title.trim(), at);
+      setState((s) => ({ ...s, reminders: [...s.reminders, saved] }));
+      setTitle('');
+      setAt('');
+    } catch {
+      reportSyncError('Could not save the reminder. Check your connection and try again.');
+    }
+  }
+
+  async function removeReminder(id: string) {
+    try {
+      await deleteRemoteReminder(id);
+      setState((s) => ({ ...s, reminders: s.reminders.filter((x) => x.id !== id) }));
+    } catch {
+      reportSyncError('Could not delete the reminder. Check your connection and try again.');
+    }
   }
 
   return (
@@ -60,7 +71,7 @@ export function Library() {
                 <div className="text-sm text-fg">{r.title}</div>
                 <div className={`text-xs ${due ? 'text-danger' : 'text-fg-muted'}`}>{new Date(r.at).toLocaleString()}{due ? ' · due' : ''}</div>
               </div>
-              <button className="btn-ghost" aria-label="Delete reminder" onClick={() => setState((s) => ({ ...s, reminders: s.reminders.filter((x) => x.id !== r.id) }))}>
+              <button className="btn-ghost" aria-label="Delete reminder" onClick={() => void removeReminder(r.id)}>
                 <Trash2 size={16} />
               </button>
             </div>
