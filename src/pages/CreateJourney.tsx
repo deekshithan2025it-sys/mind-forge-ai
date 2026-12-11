@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Sparkles } from 'lucide-react';
-import { setState } from '../store';
+import { currentSession, setState } from '../store';
+import { ApiError } from '../services/api';
+import { createRemoteJourney } from '../services/sync';
 import { classifyTopic, taskFormatFor, type Classification } from '../services/classify';
 import { generateJourney } from '../services/simulatedAI';
 import { generateJourneyAI } from '../services/aiCurriculum';
@@ -49,13 +51,13 @@ export function CreateJourney() {
         ? await generateJourneyAI(track, d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`))
         : generateJourney(track, d, difficulty, format, subject);
       const bucket = result.bucket;
-      setState((s) => ({
-        ...s,
-        journeys: [{ ...journey, ownerEmail: s.session ?? '', bucket, track, certified, taskFormat: format }, ...s.journeys],
-      }));
-      nav(`/journeys/${journey.id}`);
-    } catch {
-      setError('Could not create the journey. Please try again.');
+      const local = { ...journey, ownerEmail: currentSession() ?? '', bucket, track, certified, taskFormat: format };
+      // Save to the backend first, so the journey uses the id the server assigns.
+      const saved = await createRemoteJourney(local);
+      setState((s) => ({ ...s, journeys: [saved, ...s.journeys] }));
+      nav(`/journeys/${saved.id}`);
+    } catch (err) {
+      setError(err instanceof ApiError ? `Could not save the journey. ${err.message}` : 'Could not create the journey. Please try again.');
     } finally {
       setLoading(false);
       setProgress('');

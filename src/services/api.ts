@@ -1,0 +1,389 @@
+import type {
+  Account,
+  ChatMessage,
+  InterviewAnswer,
+  InterviewConfig,
+  InterviewQuestion,
+  InterviewRecord,
+  Journey,
+  Lesson,
+  LessonTask,
+  Mcq,
+  QuestionEvaluation,
+  Reminder,
+  Step,
+  UserPreferences,
+} from '../types';
+
+// Address of the FastAPI backend. Set VITE_API_URL at build time to point at a deployed backend.
+export const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000/api/v1';
+
+const TOKEN_KEY = 'mindforge-token';
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage is blocked. The user will be asked to sign in again on the next visit.
+  }
+}
+
+export function hasToken(): boolean {
+  return getToken() !== null;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+// Called when the server rejects the saved sign-in. The session service registers it.
+let onAuthLost: (() => void) | null = null;
+export function setAuthLostHandler(handler: () => void): void {
+  onAuthLost = handler;
+}
+
+function messageFrom(data: unknown, status: number): string {
+  if (data && typeof data === 'object' && 'detail' in data) {
+    const detail = (data as { detail: unknown }).detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      const first = detail[0] as { msg?: string; loc?: unknown[] } | undefined;
+      if (first?.msg) {
+        const field = first.loc?.[first.loc.length - 1];
+        return field !== undefined ? `${first.msg} (${String(field)})` : first.msg;
+      }
+    }
+  }
+  return `Request failed (${status}).`;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
+  }
+
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    if (response.status === 401 && token && path !== '/auth/login') onAuthLost?.();
+    throw new ApiError(messageFrom(data, response.status), response.status);
+  }
+  return data as T;
+}
+
+// ---- Responses from the backend (camelCase, same names as the frontend types) ----
+
+export interface RemoteUser {
+  email: string;
+  name: string;
+  country: string;
+  mobile: string;
+  dob: string;
+  gender: string;
+  activeSeconds: number;
+  createdAt: string;
+}
+
+interface RemoteToken {
+  accessToken: string;
+  tokenType: string;
+  user: RemoteUser;
+}
+
+interface RemoteStep {
+  id: string;
+  number: number;
+  title: string;
+  objective: string;
+  lesson: unknown;
+  activity: string;
+  instructions: string[];
+  expectedOutput: string;
+  skills: string[];
+  mcq: unknown[];
+  tasks: unknown[] | null;
+  status: Step['status'];
+  completedAt: string | null;
+  bookmarked: boolean;
+  notes: string;
+  mcqStatus: Step['mcqStatus'];
+  mcqScore: number | null;
+  mcqAttempts: number;
+  taskNotes: string[];
+  taskScore: number | null;
+  taskFeedback: string[];
+  taskAttempts: number;
+  summary: string | null;
+  chat: unknown[];
+}
+
+export interface RemoteJourney {
+  id: string;
+  topic: string;
+  description: string;
+  difficulty: string;
+  bucket: Journey['bucket'] | null;
+  track: string | null;
+  taskFormat: Journey['taskFormat'] | null;
+  certified: boolean;
+  finalScore: number | null;
+  finalTaskScore: number | null;
+  finalTaskNotes: string[];
+  finalTaskFeedback: string[];
+  finalMcqAttempts: number;
+  finalTaskAttempts: number;
+  createdAt: string;
+  steps: RemoteStep[];
+}
+
+interface RemoteReminder {
+  id: string;
+  title: string;
+  at: string;
+}
+
+interface RemoteAnswer {
+  questionId: string;
+  text: string;
+  timedOut: boolean;
+  evaluation: QuestionEvaluation | null;
+}
+
+export interface RemoteInterview {
+  id: string;
+  config: InterviewConfig;
+  questions: InterviewQuestion[];
+  answers: RemoteAnswer[];
+  progress: { index: number; reviewing: boolean } | null;
+  startedAt: string;
+  completedAt: string | null;
+  abandonedAt: string | null;
+  overall: number | null;
+  evaluator: 'mock' | 'ai';
+}
+
+// ---- Mapping: backend response -> frontend data ----
+
+export function fromRemoteUser(user: RemoteUser, previous?: Account): Account {
+  return {
+    email: user.email,
+    name: user.name,
+    country: user.country,
+    mobile: user.mobile,
+    dob: user.dob,
+    gender: user.gender,
+    createdAt: user.createdAt,
+    // Active time is counted in the browser and is not sent to the backend yet.
+    activeSeconds: previous?.activeSeconds ?? user.activeSeconds,
+  };
+}
+
+function fromRemoteStep(r: RemoteStep): Step {
+  return {
+    id: r.id,
+    number: r.number,
+    title: r.title,
+    objective: r.objective,
+    lesson: r.lesson as Lesson,
+    activity: r.activity,
+    instructions: r.instructions,
+    expectedOutput: r.expectedOutput,
+    skills: r.skills,
+    status: r.status,
+    completedAt: r.completedAt ?? undefined,
+    bookmarked: r.bookmarked,
+    notes: r.notes,
+    mcq: r.mcq as Mcq[],
+    mcqStatus: r.mcqStatus,
+    mcqScore: r.mcqScore ?? undefined,
+    mcqAttempts: r.mcqAttempts,
+    tasks: (r.tasks ?? undefined) as LessonTask[] | undefined,
+    taskNotes: r.taskNotes,
+    taskScore: r.taskScore ?? undefined,
+    taskFeedback: r.taskFeedback,
+    taskAttempts: r.taskAttempts,
+    summary: r.summary ?? undefined,
+    chat: r.chat as ChatMessage[],
+  };
+}
+
+// Journey fields that exist only in the browser. The backend does not store them yet.
+export type LocalJourneyFields = Partial<Pick<Journey, 'attempt' | 'previousAttemptId' | 'closed' | 'closedAt' | 'finalAttempts'>>;
+
+export function fromRemoteJourney(r: RemoteJourney, ownerEmail: string, local?: LocalJourneyFields): Journey {
+  return {
+    id: r.id,
+    ownerEmail,
+    topic: r.topic,
+    description: r.description,
+    difficulty: r.difficulty,
+    createdAt: r.createdAt,
+    steps: [...r.steps].sort((a, b) => a.number - b.number).map(fromRemoteStep),
+    finalScore: r.finalScore ?? undefined,
+    finalTaskNotes: r.finalTaskNotes,
+    finalTaskScore: r.finalTaskScore ?? undefined,
+    finalTaskFeedback: r.finalTaskFeedback,
+    finalMcqAttempts: r.finalMcqAttempts,
+    finalTaskAttempts: r.finalTaskAttempts,
+    finalAttempts: local?.finalAttempts ?? r.finalMcqAttempts + r.finalTaskAttempts,
+    bucket: r.bucket ?? undefined,
+    track: r.track ?? undefined,
+    certified: r.certified,
+    taskFormat: r.taskFormat ?? undefined,
+    attempt: local?.attempt,
+    previousAttemptId: local?.previousAttemptId,
+    closed: local?.closed,
+    closedAt: local?.closedAt,
+  };
+}
+
+// The backend stores UTC. The app's date inputs use the device's local time, so convert both ways.
+function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function fromRemoteReminder(r: RemoteReminder, ownerEmail: string): Reminder {
+  return { id: r.id, ownerEmail, title: r.title, at: toLocalInput(r.at) };
+}
+
+export function fromRemoteInterview(r: RemoteInterview, ownerEmail: string): InterviewRecord {
+  const questions = r.questions;
+  const byId = new Map(r.answers.map((a) => [a.questionId, a]));
+  // The app expects one answer per question, in order, even before the first save.
+  const answers: InterviewAnswer[] = questions.map((q) => {
+    const saved = byId.get(q.id);
+    return {
+      questionId: q.id,
+      text: saved?.text ?? '',
+      timedOut: saved?.timedOut ?? false,
+      evaluation: saved?.evaluation ?? undefined,
+    };
+  });
+  return {
+    id: r.id,
+    ownerEmail,
+    config: r.config,
+    questions,
+    answers,
+    startedAt: r.startedAt,
+    completedAt: r.completedAt ?? undefined,
+    overall: r.overall ?? undefined,
+    progress: r.progress ?? undefined,
+    abandonedAt: r.abandonedAt ?? undefined,
+    evaluator: r.evaluator,
+  };
+}
+
+// ---- Mapping: frontend data -> backend request ----
+
+export function toRemoteJourneyPayload(j: Journey) {
+  return {
+    topic: j.topic,
+    description: j.description,
+    difficulty: j.difficulty,
+    bucket: j.bucket ?? null,
+    track: j.track ?? null,
+    taskFormat: j.taskFormat ?? null,
+    certified: j.certified ?? false,
+    steps: j.steps.map((s) => ({
+      number: s.number,
+      title: s.title,
+      objective: s.objective,
+      lesson: s.lesson,
+      activity: s.activity,
+      instructions: s.instructions,
+      expectedOutput: s.expectedOutput,
+      skills: s.skills,
+      mcq: s.mcq,
+      tasks: s.tasks ?? null,
+    })),
+  };
+}
+
+export function toRemoteInterviewPayload(r: InterviewRecord) {
+  return {
+    config: {
+      category: r.config.category,
+      categoryLabel: r.config.categoryLabel ?? null,
+      difficulty: r.config.difficulty,
+      difficultyLabel: r.config.difficultyLabel ?? null,
+      role: r.config.role ?? null,
+      roleLabel: r.config.roleLabel ?? null,
+      // Matches the questions actually found, which can be fewer than requested.
+      count: r.questions.length,
+      notes: r.config.notes ?? null,
+    },
+    questions: r.questions.map((q) => ({
+      id: q.id,
+      text: q.text,
+      category: q.category,
+      difficulty: q.difficulty,
+      role: q.role ?? null,
+      modelAnswer: q.modelAnswer ?? '',
+    })),
+  };
+}
+
+// ---- Endpoints ----
+
+export const api = {
+  register: (name: string, email: string, password: string) =>
+    request<RemoteToken>('POST', '/auth/register', { name, email, password }),
+  login: (email: string, password: string) => request<RemoteToken>('POST', '/auth/login', { email, password }),
+  me: () => request<RemoteUser>('GET', '/auth/me'),
+  updateMe: (patch: Partial<Pick<RemoteUser, 'name' | 'country' | 'mobile' | 'dob' | 'gender'>>) =>
+    request<RemoteUser>('PATCH', '/auth/me', patch),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('PUT', '/auth/password', { currentPassword, newPassword }),
+  deleteMe: () => request<void>('DELETE', '/auth/me'),
+  getPreferences: () => request<UserPreferences>('GET', '/auth/preferences'),
+  putPreferences: (prefs: UserPreferences) => request<UserPreferences>('PUT', '/auth/preferences', prefs),
+
+  listJourneys: () => request<RemoteJourney[]>('GET', '/journeys'),
+  createJourney: (payload: ReturnType<typeof toRemoteJourneyPayload>) => request<RemoteJourney>('POST', '/journeys', payload),
+  patchStep: (journeyId: string, number: number, body: Record<string, unknown>) =>
+    request<unknown>('PATCH', `/journeys/${journeyId}/steps/${number}`, body),
+  finalMcq: (journeyId: string, score: number) => request<RemoteJourney>('POST', `/journeys/${journeyId}/final-mcq`, { score }),
+  finalTask: (journeyId: string, body: { score: number; notes: string[]; feedback: string[] }) =>
+    request<RemoteJourney>('POST', `/journeys/${journeyId}/final-task`, body),
+
+  listReminders: () => request<RemoteReminder[]>('GET', '/reminders'),
+  createReminder: (title: string, at: string) => request<RemoteReminder>('POST', '/reminders', { title, at }),
+  deleteReminder: (id: string) => request<void>('DELETE', `/reminders/${id}`),
+
+  listInterviews: () => request<RemoteInterview[]>('GET', '/interviews'),
+  createInterview: (payload: ReturnType<typeof toRemoteInterviewPayload>) =>
+    request<RemoteInterview>('POST', '/interviews', payload),
+  patchInterview: (id: string, body: { answers: { questionId: string; text: string; timedOut: boolean }[]; progress: { index: number; reviewing: boolean } }) =>
+    request<RemoteInterview>('PATCH', `/interviews/${id}`, body),
+  submitInterview: (id: string) => request<RemoteInterview>('POST', `/interviews/${id}/submit`),
+};

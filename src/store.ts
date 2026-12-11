@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import type { AppState, FontFamilyKey, InterviewRecord, Journey, Settings, Step, UserPreferences } from './types';
+import type { Account, AppState, FontFamilyKey, InterviewRecord, Journey, Settings, Step, UserPreferences } from './types';
 import { applyCompletion } from './services/completion';
+import { pushJourneyChanges, pushPreferences, scheduleInterviewSave } from './services/sync';
 
-// Central state store backed by localStorage. Replace persistence with
-// FastAPI/MySQL calls later without changing the pages.
+// The screen reads from this store. Journeys, reminders and interviews are saved to the
+// backend as well (see services/sync.ts). Settings stay in this browser only.
 const KEY = 'mindforge-ai-v3';
 
 export const DEFAULT_SETTINGS: Settings = { language: 'English', fontSize: 16, fontFamily: 'default' };
@@ -29,6 +30,12 @@ const EMPTY: AppState = {
   preferences: DEFAULT_PREFERENCES,
 };
 
+// Earlier versions stored passwords in the browser. They are removed on load.
+function withoutPassword(account: Account & { password?: string }): Account {
+  const { password: _ignored, ...rest } = account;
+  return rest;
+}
+
 // Saved state is merged with defaults so new preference keys always exist.
 function load(): AppState {
   try {
@@ -38,6 +45,7 @@ function load(): AppState {
     return {
       ...EMPTY,
       ...saved,
+      accounts: (saved.accounts ?? []).map(withoutPassword),
       settings: { ...DEFAULT_SETTINGS, ...saved.settings },
       preferences: { ...DEFAULT_PREFERENCES, ...saved.preferences },
     };
@@ -66,6 +74,10 @@ export function useAppState(): AppState {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+export function currentSession(): string | null {
+  return state.session;
+}
+
 export function currentAccount(s: AppState) {
   return s.accounts.find((a) => a.email === s.session) ?? null;
 }
@@ -91,14 +103,24 @@ export function askedQuestionIds(s: AppState): Set<string> {
 
 export function updateInterview(id: string, fn: (r: InterviewRecord) => InterviewRecord) {
   setState((s) => ({ ...s, interviews: s.interviews.map((r) => (r.id === id ? fn(r) : r)) }));
+  const updated = state.interviews.find((r) => r.id === id);
+  if (updated) scheduleInterviewSave(updated);
 }
 
 export function updateJourney(journeyId: string, fn: (j: Journey) => Journey) {
+  const before = state.journeys.find((j) => j.id === journeyId);
   setState((s) => ({ ...s, journeys: s.journeys.map((j) => (j.id === journeyId ? fn(j) : j)) }));
+  const after = state.journeys.find((j) => j.id === journeyId);
+  if (before && after && before !== after) pushJourneyChanges(before, after);
 }
 
 export function updateStep(journeyId: string, index: number, fn: (s: Step) => Step) {
   updateJourney(journeyId, (j) => ({ ...j, steps: j.steps.map((st, i) => (i === index ? applyCompletion(fn(st)) : st)) }));
+}
+
+export function setPreferences(patch: Partial<UserPreferences>) {
+  setState((s) => ({ ...s, preferences: { ...s.preferences, ...patch } }));
+  pushPreferences(state.preferences);
 }
 
 // Finds a journey by id, but only if it belongs to the signed-in account.

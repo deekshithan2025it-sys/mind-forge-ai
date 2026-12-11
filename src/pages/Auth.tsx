@@ -1,43 +1,42 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Sparkles } from 'lucide-react';
-import { setState, useAppState } from '../store';
-import type { Account } from '../types';
+import { register, signIn } from '../services/session';
+import { ApiError } from '../services/api';
 
 export function Auth({ mode }: { mode: 'login' | 'register' }) {
   const nav = useNavigate();
-  const { accounts } = useAppState();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const isRegister = mode === 'register';
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     const mail = email.trim().toLowerCase();
-    const existing = accounts.find((a) => a.email === mail);
     if (!/^\S+@\S+\.\S+$/.test(mail)) return setError('Please enter a valid email address.');
 
     if (isRegister) {
       if (name.trim().length < 2) return setError('Please enter your full name.');
-      if (existing) return setError('This email already has an account. Each email can have only one password, so please log in instead.');
       if (password.length < 6) return setError('Password must be at least 6 characters.');
       if (password !== confirm) return setError('The two passwords do not match.');
-      const account: Account = {
-        email: mail, password, name: name.trim(), country: '', mobile: '', dob: '', gender: '',
-        createdAt: new Date().toISOString(),
-      };
-      setState((s) => ({ ...s, accounts: [...s.accounts, account], session: mail }));
-      return nav('/');
     }
 
-    if (!existing) return setError('No account was found for this email. Please register first.');
-    if (existing.password !== password) return setError('Incorrect password for this email.');
-    setState((s) => ({ ...s, session: mail }));
-    nav('/');
+    setError('');
+    setBusy(true);
+    try {
+      if (isRegister) await register(name.trim(), mail, password);
+      else await signIn(mail, password);
+      nav('/');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -55,7 +54,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
             <li>Mock interviews to practise before the real thing</li>
           </ul>
         </div>
-        <p className="text-xs text-on-accent/70">Your progress is saved on this device.</p>
+        <p className="text-xs text-on-accent/70">Your progress is saved to your account.</p>
       </aside>
 
       <main className="flex items-center justify-center p-6 sm:p-10">
@@ -100,7 +99,9 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
               </label>
             )}
             {error && <p role="alert" className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
-            <button type="submit" className="btn w-full !py-2.5">{isRegister ? 'Create account' : 'Log in'}</button>
+            <button type="submit" className="btn w-full !py-2.5" disabled={busy}>
+              {busy ? 'Please wait...' : isRegister ? 'Create account' : 'Log in'}
+            </button>
           </form>
 
           <p className="mt-6 text-center text-sm text-fg-muted">
