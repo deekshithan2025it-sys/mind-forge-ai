@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { setState } from '../store';
+import { pushActivity } from '../services/sync';
 
 // Counts time spent actively in the app. A second counts only while the tab is
-// visible and the user has interacted within the last minute. Saved every 15 seconds.
+// visible and the user has interacted within the last minute. Saved to the server
+// every 15 seconds, and when the tab is hidden or the app closes.
 const IDLE_LIMIT_MS = 60_000;
 
 export function formatDuration(totalSeconds: number): string {
@@ -35,15 +37,27 @@ export function ActiveTime({ email, saved }: { email: string; saved: number }) {
       const add = pending.current;
       if (add === 0) return;
       pending.current = 0;
-      setState((s) => ({
-        ...s,
-        accounts: s.accounts.map((a) => (a.email === email ? { ...a, activeSeconds: (a.activeSeconds ?? 0) + add } : a)),
-      }));
+      pushActivity(add).then((total) => {
+        if (total === null) {
+          // The save failed. Keep the seconds so the next save sends them.
+          pending.current += add;
+          return;
+        }
+        setState((s) => ({
+          ...s,
+          accounts: s.accounts.map((a) => (a.email === email ? { ...a, activeSeconds: total } : a)),
+        }));
+      });
     };
     const saver = window.setInterval(flush, 15000);
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', onHidden);
 
     return () => {
       events.forEach((e) => window.removeEventListener(e, markActive));
+      document.removeEventListener('visibilitychange', onHidden);
       window.clearInterval(tick);
       window.clearInterval(saver);
       flush();

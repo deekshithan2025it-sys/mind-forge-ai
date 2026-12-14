@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react';
 import type { Account, AppState, FontFamilyKey, InterviewRecord, Journey, Settings, Step, UserPreferences } from './types';
+import type { StoredPreferences } from './services/api';
 import { applyCompletion } from './services/completion';
 import { pushJourneyChanges, pushPreferences, scheduleInterviewSave } from './services/sync';
 
-// The screen reads from this store. Journeys, reminders and interviews are saved to the
-// backend as well (see services/sync.ts). Settings stay in this browser only.
+// The screen reads from this store. Journeys, reminders, interviews, preferences and
+// language/font settings are saved to the backend as well (see services/sync.ts).
+// Settings are also kept in this browser so the page loads with the last values.
 const KEY = 'mindforge-ai-v3';
 
 export const DEFAULT_SETTINGS: Settings = { language: 'English', fontSize: 16, fontFamily: 'default' };
@@ -118,9 +120,23 @@ export function updateStep(journeyId: string, index: number, fn: (s: Step) => St
   updateJourney(journeyId, (j) => ({ ...j, steps: j.steps.map((st, i) => (i === index ? applyCompletion(fn(st)) : st)) }));
 }
 
+// The backend keeps one preferences object, so language and font settings are sent with the display preferences.
+function storedPreferences(s: AppState): StoredPreferences {
+  return { ...s.preferences, language: s.settings.language, fontSize: s.settings.fontSize, fontFamily: s.settings.fontFamily };
+}
+
 export function setPreferences(patch: Partial<UserPreferences>) {
   setState((s) => ({ ...s, preferences: { ...s.preferences, ...patch } }));
-  pushPreferences(state.preferences);
+  pushPreferences(storedPreferences(state));
+}
+
+export function setSettings(patch: Partial<Settings>) {
+  setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  pushPreferences(storedPreferences(state));
+}
+
+export function getState(): AppState {
+  return state;
 }
 
 // Finds a journey by id, but only if it belongs to the signed-in account.

@@ -5,11 +5,13 @@ import {
   fromRemoteInterview,
   fromRemoteJourney,
   fromRemoteReminder,
+  hasToken,
   toRemoteInterviewPayload,
   toRemoteJourneyPayload,
   type LocalJourneyFields,
+  type StoredPreferences,
 } from './api';
-import type { InterviewAnswer, InterviewRecord, Journey, Reminder, Step, UserPreferences } from '../types';
+import type { InterviewAnswer, InterviewRecord, Journey, Reminder, Step } from '../types';
 
 // Writes the app makes to the backend. The store updates the screen at once; these
 // calls then save the change. A failure is shown in the app shell as a message.
@@ -94,18 +96,17 @@ export function pushJourneyChanges(before: Journey, after: Journey): void {
       .finalTask(id, { score: after.finalTaskScore, notes: after.finalTaskNotes ?? [], feedback: after.finalTaskFeedback ?? [] })
       .catch((err) => failed('Could not save your final task marks.', err));
   }
+
+  // Finishing an attempt is one-way. The server records the time it was closed.
+  if (!before.closed && after.closed) {
+    api.closeJourney(id).catch((err) => failed('Could not close this attempt.', err));
+  }
 }
 
 // Saves a new journey. Returns it with the id the server assigned.
 export async function createRemoteJourney(local: Journey): Promise<Journey> {
   const remote = await api.createJourney(toRemoteJourneyPayload(local));
-  const extras: LocalJourneyFields = {
-    attempt: local.attempt,
-    previousAttemptId: local.previousAttemptId,
-    closed: local.closed,
-    closedAt: local.closedAt,
-    finalAttempts: local.finalAttempts,
-  };
+  const extras: LocalJourneyFields = { finalAttempts: local.finalAttempts };
   return fromRemoteJourney(remote, local.ownerEmail ?? '', extras);
 }
 
@@ -174,6 +175,21 @@ export async function submitRemoteInterview(record: InterviewRecord): Promise<{ 
 
 // ---- Preferences ----
 
-export function pushPreferences(prefs: UserPreferences): void {
+// Saves display, language and font preferences. Skipped when signed out, so no failed request is sent.
+export function pushPreferences(prefs: StoredPreferences): void {
+  if (!hasToken()) return;
   api.putPreferences(prefs).catch((err) => failed('Your preferences could not be saved.', err));
+}
+
+// ---- Active time ----
+
+// Adds the seconds of active use. Returns the server's total, or null if the save failed.
+export async function pushActivity(seconds: number): Promise<number | null> {
+  try {
+    const result = await api.postActivity(seconds);
+    return result.activeSeconds;
+  } catch (err) {
+    failed('Your active time could not be saved.', err);
+    return null;
+  }
 }

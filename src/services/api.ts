@@ -11,9 +11,13 @@ import type {
   Mcq,
   QuestionEvaluation,
   Reminder,
+  Settings,
   Step,
   UserPreferences,
 } from '../types';
+
+// The preferences the backend stores: display preferences plus language and font settings.
+export type StoredPreferences = UserPreferences & Settings;
 
 // Address of the FastAPI backend. Set VITE_API_URL at build time to point at a deployed backend.
 export const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://127.0.0.1:8000/api/v1';
@@ -159,6 +163,10 @@ export interface RemoteJourney {
   finalTaskFeedback: string[];
   finalMcqAttempts: number;
   finalTaskAttempts: number;
+  attempt: number;
+  previousAttemptId: string | null;
+  closed: boolean;
+  closedAt: string | null;
   createdAt: string;
   steps: RemoteStep[];
 }
@@ -191,7 +199,7 @@ export interface RemoteInterview {
 
 // ---- Mapping: backend response -> frontend data ----
 
-export function fromRemoteUser(user: RemoteUser, previous?: Account): Account {
+export function fromRemoteUser(user: RemoteUser): Account {
   return {
     email: user.email,
     name: user.name,
@@ -200,8 +208,7 @@ export function fromRemoteUser(user: RemoteUser, previous?: Account): Account {
     dob: user.dob,
     gender: user.gender,
     createdAt: user.createdAt,
-    // Active time is counted in the browser and is not sent to the backend yet.
-    activeSeconds: previous?.activeSeconds ?? user.activeSeconds,
+    activeSeconds: user.activeSeconds,
   };
 }
 
@@ -234,8 +241,9 @@ function fromRemoteStep(r: RemoteStep): Step {
   };
 }
 
-// Journey fields that exist only in the browser. The backend does not store them yet.
-export type LocalJourneyFields = Partial<Pick<Journey, 'attempt' | 'previousAttemptId' | 'closed' | 'closedAt' | 'finalAttempts'>>;
+// Journey fields kept only in the browser. finalAttempts is derived from the counts, and
+// closed is also read from the browser so an attempt closed before the server stored it stays closed.
+export type LocalJourneyFields = Partial<Pick<Journey, 'finalAttempts' | 'closed' | 'closedAt'>>;
 
 export function fromRemoteJourney(r: RemoteJourney, ownerEmail: string, local?: LocalJourneyFields): Journey {
   return {
@@ -257,10 +265,10 @@ export function fromRemoteJourney(r: RemoteJourney, ownerEmail: string, local?: 
     track: r.track ?? undefined,
     certified: r.certified,
     taskFormat: r.taskFormat ?? undefined,
-    attempt: local?.attempt,
-    previousAttemptId: local?.previousAttemptId,
-    closed: local?.closed,
-    closedAt: local?.closedAt,
+    attempt: r.attempt,
+    previousAttemptId: r.previousAttemptId ?? undefined,
+    closed: r.closed || local?.closed === true,
+    closedAt: r.closedAt ?? local?.closedAt,
   };
 }
 
@@ -314,6 +322,8 @@ export function toRemoteJourneyPayload(j: Journey) {
     track: j.track ?? null,
     taskFormat: j.taskFormat ?? null,
     certified: j.certified ?? false,
+    attempt: j.attempt ?? 1,
+    previousAttemptId: j.previousAttemptId ?? null,
     steps: j.steps.map((s) => ({
       number: s.number,
       title: s.title,
@@ -365,11 +375,14 @@ export const api = {
   changePassword: (currentPassword: string, newPassword: string) =>
     request<void>('PUT', '/auth/password', { currentPassword, newPassword }),
   deleteMe: () => request<void>('DELETE', '/auth/me'),
-  getPreferences: () => request<UserPreferences>('GET', '/auth/preferences'),
-  putPreferences: (prefs: UserPreferences) => request<UserPreferences>('PUT', '/auth/preferences', prefs),
+  getPreferences: () => request<StoredPreferences>('GET', '/auth/preferences'),
+  putPreferences: (prefs: StoredPreferences) => request<StoredPreferences>('PUT', '/auth/preferences', prefs),
+  // Sends the seconds of active use since the last save. Returns the server's running total.
+  postActivity: (seconds: number) => request<{ activeSeconds: number }>('POST', '/auth/activity', { seconds }),
 
   listJourneys: () => request<RemoteJourney[]>('GET', '/journeys'),
   createJourney: (payload: ReturnType<typeof toRemoteJourneyPayload>) => request<RemoteJourney>('POST', '/journeys', payload),
+  closeJourney: (journeyId: string) => request<RemoteJourney>('POST', `/journeys/${journeyId}/close`),
   patchStep: (journeyId: string, number: number, body: Record<string, unknown>) =>
     request<unknown>('PATCH', `/journeys/${journeyId}/steps/${number}`, body),
   finalMcq: (journeyId: string, score: number) => request<RemoteJourney>('POST', `/journeys/${journeyId}/final-mcq`, { score }),

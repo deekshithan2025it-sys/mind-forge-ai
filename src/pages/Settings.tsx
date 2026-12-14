@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
-import { FONT_FAMILY, setPreferences, setState, useAppState } from '../store';
+import { FONT_FAMILY, setPreferences, setSettings, useAppState } from '../store';
 import type { FontFamilyKey, ReadAloudAccent, Settings as SettingsT, UserPreferences } from '../types';
 import { accentStatus, speak } from '../services/speech';
 
@@ -54,7 +54,7 @@ export function Settings() {
     return () => window.speechSynthesis.removeEventListener('voiceschanged', onChange);
   }, []);
 
-  const updateSettings = (patch: Partial<SettingsT>) => setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  const updateSettings = (patch: Partial<SettingsT>) => setSettings(patch);
   const updatePrefs = (patch: Partial<UserPreferences>) => setPreferences(patch);
   const accent = accentStatus(preferences.readAloudAccent);
 
