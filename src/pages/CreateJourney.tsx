@@ -136,7 +136,7 @@ export function CreateJourney() {
               <option>Advanced</option>
             </select>
             <p className="text-xs text-fg-subtle">
-              {llmEnabled ? 'The AI teacher writes the lessons and marks your tasks.' : 'No AI key is set, so lessons use the built-in outline and tasks cannot be marked.'}
+              {llmEnabled ? 'The AI teacher writes the lessons and marks your tasks.' : 'AI is not set up on the server, so lessons use the built-in outline and tasks cannot be marked.'}
             </p>
           </div>
           {error && <p className="text-sm text-danger">{error}</p>}

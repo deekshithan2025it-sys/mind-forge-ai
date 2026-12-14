@@ -11,7 +11,7 @@ export interface TutorReply {
 
 const DIAGRAM_IDS = Object.keys(DIAGRAMS) as DiagramId[];
 const OFFLINE_NOTE =
-  'Offline tutor mode: no AI key is set, so these are the closest explanations from this step. Add VITE_ANTHROPIC_API_KEY to .env.local for full AI answers.';
+  'Offline tutor mode: AI is not set up on the server, so these are the closest explanations from this step. Add ANTHROPIC_API_KEY to backend/.env for full AI answers.';
 
 function buildSystemPrompt(topic: string, step: Step): string {
   const l = step.lesson;

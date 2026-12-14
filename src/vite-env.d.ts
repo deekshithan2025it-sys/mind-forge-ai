@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_ANTHROPIC_API_KEY?: string;
-  readonly VITE_ANTHROPIC_MODEL?: string;
+  // Address of the FastAPI backend, including /api/v1. Example: http://127.0.0.1:8000/api/v1
+  readonly VITE_API_URL?: string;
 }
 
 interface ImportMeta {
