@@ -1,5 +1,5 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
-import { DEFAULT_PREFERENCES, setState } from '../store';
+import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
 
 // Sign-in, sign-out and loading the signed-in user's data from the backend.
 
@@ -16,19 +16,28 @@ export async function loadRemoteData(): Promise<void> {
     api.listInterviews(),
   ]);
 
-  setState((s) => {
-    const email = user.email;
-    const localJourneys = new Map(s.journeys.map((j) => [j.id, j]));
-    return {
-      ...s,
-      session: email,
-      accounts: [fromRemoteUser(user, s.accounts.find((a) => a.email === email))],
-      preferences: { ...DEFAULT_PREFERENCES, ...prefs },
-      journeys: journeys.map((j) => fromRemoteJourney(j, email, localJourneys.get(j.id))),
-      reminders: reminders.map((r) => fromRemoteReminder(r, email)),
-      interviews: interviews.map((i) => fromRemoteInterview(i, email)),
-    };
-  });
+  const { language, fontSize, fontFamily, ...display } = prefs;
+  const email = user.email;
+  const localJourneys = new Map(getState().journeys.map((j) => [j.id, j]));
+
+  // An attempt closed in this browser before the server stored closing may still be open there.
+  // Close it on the server too, in the background.
+  for (const j of journeys) {
+    if (!j.closed && localJourneys.get(j.id)?.closed === true) {
+      api.closeJourney(j.id).catch(() => undefined);
+    }
+  }
+
+  setState((s) => ({
+    ...s,
+    session: email,
+    accounts: [fromRemoteUser(user)],
+    preferences: { ...DEFAULT_PREFERENCES, ...display },
+    settings: { ...DEFAULT_SETTINGS, language, fontSize, fontFamily },
+    journeys: journeys.map((j) => fromRemoteJourney(j, email, localJourneys.get(j.id))),
+    reminders: reminders.map((r) => fromRemoteReminder(r, email)),
+    interviews: interviews.map((i) => fromRemoteInterview(i, email)),
+  }));
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
@@ -53,7 +62,7 @@ export async function updateProfile(patch: { name: string; country: string; mobi
   const user = await api.updateMe(patch);
   setState((s) => ({
     ...s,
-    accounts: s.accounts.map((a) => (a.email === user.email ? fromRemoteUser(user, a) : a)),
+    accounts: s.accounts.map((a) => (a.email === user.email ? fromRemoteUser(user) : a)),
   }));
 }
 
