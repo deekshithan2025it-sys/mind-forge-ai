@@ -14,7 +14,7 @@ export async function gradeTask(task: LessonTask, submission: string, format: Ta
   if (!submission.trim()) {
     return { score: 0, criteria: task.criteria.map(() => false), feedback: 'Nothing was submitted for this task.' };
   }
-  if (!llmEnabled) throw new Error('AI marking needs an API key. Add VITE_ANTHROPIC_API_KEY to .env.local.');
+  if (!llmEnabled) throw new Error('AI marking is not set up on the server. Add ANTHROPIC_API_KEY to backend/.env and restart the backend.');
 
   const criteria = task.criteria.map((c, i) => `${i + 1}. ${c}`).join('\n');
   const brief = `Task: ${task.title}\nPassing criteria:\n${criteria}`;

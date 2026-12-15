@@ -170,7 +170,7 @@ export function StepWorkspace() {
       const message = err instanceof Error ? err.message : 'unknown error';
       updateStep(j.id, idx, (st) => ({
         ...st,
-        chat: [...st.chat, { role: 'ai', text: `Sorry, I could not reach the AI teacher (${message}). Check VITE_ANTHROPIC_API_KEY in .env.local and try again.` }],
+        chat: [...st.chat, { role: 'ai', text: `Sorry, I could not reach the AI teacher (${message}). Check that ANTHROPIC_API_KEY is set in backend/.env and try again.` }],
       }));
     } finally {
       setThinking(false);

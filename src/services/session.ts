@@ -1,5 +1,6 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
 import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
+import { setLlmEnabled } from './llm';
 
 // Sign-in, sign-out and loading the signed-in user's data from the backend.
 
@@ -8,13 +9,16 @@ setAuthLostHandler(() => signOut());
 
 // Replaces the browser copy of this user's data with the server's copy.
 export async function loadRemoteData(): Promise<void> {
-  const [user, prefs, journeys, reminders, interviews] = await Promise.all([
+  const [user, prefs, journeys, reminders, interviews, ai] = await Promise.all([
     api.me(),
     api.getPreferences(),
     api.listJourneys(),
     api.listReminders(),
     api.listInterviews(),
+    // If this check fails, the app keeps its built-in offline behaviour.
+    api.aiStatus().catch(() => ({ enabled: false })),
   ]);
+  setLlmEnabled(ai.enabled);
 
   const { language, fontSize, fontFamily, ...display } = prefs;
   const email = user.email;

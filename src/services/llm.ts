@@ -1,11 +1,13 @@
-// Connection to a real AI model (Anthropic Messages API).
-// Set VITE_ANTHROPIC_API_KEY in a .env.local file in the project root.
-// A key used in the browser is visible to the user: fine for personal local use.
-// A shared deployment should call the model through a FastAPI backend.
-const API_KEY = import.meta.env.VITE_ANTHROPIC_API_KEY as string | undefined;
-const MODEL = (import.meta.env.VITE_ANTHROPIC_MODEL as string | undefined) ?? 'claude-sonnet-5-5';
+// AI calls go through the FastAPI backend, which holds the API key on the server.
+// The browser never sees the key. llmEnabled is set after sign-in from the backend's answer.
+import { api } from './api';
 
-export const llmEnabled = Boolean(API_KEY);
+// Live binding: screens read the current value each time they render.
+export let llmEnabled = false;
+
+export function setLlmEnabled(enabled: boolean): void {
+  llmEnabled = enabled;
+}
 
 export type ContentBlock =
   | { type: 'text'; text: string }
@@ -17,22 +19,5 @@ export interface LlmMessage {
 }
 
 export async function askTeacher(system: string, messages: LlmMessage[], maxTokens = 900): Promise<string> {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': API_KEY ?? '',
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages }),
-  });
-  if (!res.ok) {
-    throw new Error(`AI service returned status ${res.status}`);
-  }
-  const data = await res.json();
-  return (data.content as { type: string; text?: string }[])
-    .map((block) => block.text ?? '')
-    .join('')
-    .trim();
+  return api.aiMessages({ system, messages, maxTokens }).then((r) => r.text);
 }

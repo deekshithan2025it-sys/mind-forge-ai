@@ -399,4 +399,8 @@ export const api = {
   patchInterview: (id: string, body: { answers: { questionId: string; text: string; timedOut: boolean }[]; progress: { index: number; reviewing: boolean } }) =>
     request<RemoteInterview>('PATCH', `/interviews/${id}`, body),
   submitInterview: (id: string) => request<RemoteInterview>('POST', `/interviews/${id}/submit`),
+
+  aiStatus: () => request<{ enabled: boolean }>('GET', '/ai/status'),
+  aiMessages: (body: { system: string; messages: unknown[]; maxTokens: number }) =>
+    request<{ text: string }>('POST', '/ai/messages', body),
 };

@@ -20,23 +20,26 @@ Requires Node.js 18 or newer.
 - All steps are open at all times; nothing is locked between steps.
 - Step summaries and a final comprehensive assessment (available once every step is completed).
 
+## Connect to the backend
+
+1. Start the backend first (see `backend/README.md`).
+2. Copy `.env.example` to `.env` in this folder. It sets `VITE_API_URL`, the address of the backend. The default is `http://127.0.0.1:8000/api/v1`.
+3. Run `npm run dev`.
+
 ## Turn on the AI teacher (recommended)
 
-1. In the project folder (next to package.json), copy `.env.example` to a new file named `.env.local`.
-2. Add these lines, using your own Anthropic API key:
+The AI key is set on the backend, not here. The browser never sees it.
 
-   VITE_ANTHROPIC_API_KEY=your-key-here
-   VITE_ANTHROPIC_MODEL=claude-sonnet-5-5
+1. Open `backend/.env` and set `ANTHROPIC_API_KEY` to your Anthropic API key.
+2. Restart the backend.
 
-3. Stop the server (Ctrl+C) and run `npm run dev` again.
-
-Without a key the step assistant still works, but only by searching the step's lesson text.
-Keep your key private: it is used directly from the browser, which is suitable for local use only.
+Without a key the app still works. The step assistant searches the lesson text, lessons use the built-in outline, and tasks cannot be marked.
 
 ## Notes
 
-- Authentication, lesson generation, AI evaluation and chat are simulated in the browser.
-- Data is stored in localStorage (key `mindforge-ai-v3`).
+- Accounts, journeys, reminders, interviews, preferences and active time are saved on the backend.
+- The browser keeps a copy of the signed-in user's data for fast loading. The backend is the source of truth.
+- Lesson generation, task marking and the AI teacher use the backend's AI endpoints.
 - Connect FastAPI, MySQL and an AI API later through `src/services/simulatedAI.ts` and `src/store.ts`.
 
 ## Accounts and data
