@@ -1,6 +1,6 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteQuestion, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
 import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
-import { setLlmEnabled } from './llm';
+import { setDecisionEnabled, setLlmEnabled } from './llm';
 import { setQuestionBank } from './interview/questionBank';
 import { setContent } from './content';
 
@@ -18,11 +18,12 @@ export async function loadRemoteData(): Promise<void> {
     api.listReminders(),
     api.listInterviews(),
     // If this check fails, the app keeps its built-in offline behaviour.
-    api.aiStatus().catch(() => ({ enabled: false })),
+    api.aiStatus().catch(() => ({ enabled: false, decisionEnabled: false })),
     api.listQuestions(),
     api.listContent(),
   ]);
   setLlmEnabled(ai.enabled);
+  setDecisionEnabled(ai.decisionEnabled);
   setQuestionBank(questions.map(fromRemoteQuestion));
   setContent(content);
 
