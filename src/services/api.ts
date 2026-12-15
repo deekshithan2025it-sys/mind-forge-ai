@@ -425,7 +425,9 @@ export const api = {
   listQuestions: () => request<RemoteQuestion[]>('GET', '/questions'),
   listContent: () => request<ContentPayload>('GET', '/content'),
 
-  aiStatus: () => request<{ enabled: boolean }>('GET', '/ai/status'),
+  aiStatus: () => request<{ enabled: boolean; decisionEnabled: boolean }>('GET', '/ai/status'),
+  aiGrade: (body: { taskTitle: string; criteria: string[]; submission: string; format: 'text' | 'code'; runOutput?: string }) =>
+    request<{ score: number; criteria: boolean[]; feedback: string }>('POST', '/ai/grade', body),
   aiMessages: (body: { system: string; messages: unknown[]; maxTokens: number }) =>
     request<{ text: string }>('POST', '/ai/messages', body),
 };

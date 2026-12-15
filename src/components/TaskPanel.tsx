@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import type { LessonTask, TaskFormat } from '../types';
 import { gradeTask } from '../services/grader';
-import { llmEnabled } from '../services/llm';
+import { markingAvailable } from '../services/llm';
 import { runPython } from '../services/pyRunner';
 import { fileToCompressedDataUrl } from '../services/image';
 
@@ -43,7 +43,7 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
   }
 
   async function submit() {
-    if (!llmEnabled) return setError('AI marking is not set up on the server. Add ANTHROPIC_API_KEY to backend/.env and restart the backend.');
+    if (!markingAvailable(format)) return setError('AI marking is not set up on the server. Add ANTHROPIC_API_KEY (screenshots) or NVIDIA_API_KEY (text and code) to backend/.env and restart the backend.');
     const notes = tasks.map((_, i) => valueAt(i));
     if (notes.every((n) => !n.trim())) return setError('Add evidence to at least one task before submitting.');
     setError('');
@@ -90,9 +90,9 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
 
   return (
     <div className="space-y-4">
-      {!llmEnabled && (
+      {!markingAvailable(format) && (
         <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">
-          AI marking is off. Add ANTHROPIC_API_KEY to backend/.env to submit tasks for marks.
+          AI marking is off. Add ANTHROPIC_API_KEY (screenshots) or NVIDIA_API_KEY (text and code) to backend/.env to submit tasks for marks.
         </p>
       )}
       {tasks.map((task, i) => (
@@ -157,7 +157,7 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
         </div>
       ))}
       <div className="flex flex-wrap items-center gap-3">
-        <button className="btn" disabled={!!busy || !llmEnabled} onClick={submit}>
+        <button className="btn" disabled={!!busy || !markingAvailable(format)} onClick={submit}>
           {busy ? <Loader2 size={16} className="animate-spin" /> : null}
           {busy || 'Submit tasks for AI marking'}
         </button>

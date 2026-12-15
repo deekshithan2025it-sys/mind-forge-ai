@@ -1,4 +1,5 @@
-import { askTeacher, llmEnabled, type ContentBlock } from './llm';
+import { api } from './api';
+import { askTeacher, decisionMarkingEnabled, markingAvailable, type ContentBlock } from './llm';
 import type { LessonTask, TaskFormat } from '../types';
 
 export interface Grade {
@@ -14,7 +15,19 @@ export async function gradeTask(task: LessonTask, submission: string, format: Ta
   if (!submission.trim()) {
     return { score: 0, criteria: task.criteria.map(() => false), feedback: 'Nothing was submitted for this task.' };
   }
-  if (!llmEnabled) throw new Error('AI marking is not set up on the server. Add ANTHROPIC_API_KEY to backend/.env and restart the backend.');
+  if (!markingAvailable(format)) throw new Error('AI marking is not set up on the server. Add ANTHROPIC_API_KEY (screenshots) or NVIDIA_API_KEY (text and code) to backend/.env and restart the backend.');
+
+  // Text and code go to the NVIDIA decision model when it is set up. Screenshots use Anthropic.
+  if (format !== 'screenshot' && decisionMarkingEnabled()) {
+    const result = await api.aiGrade({
+      taskTitle: task.title,
+      criteria: task.criteria,
+      submission,
+      format,
+      runOutput: runOutput,
+    });
+    return { score: result.score, criteria: result.criteria, feedback: result.feedback };
+  }
 
   const criteria = task.criteria.map((c, i) => `${i + 1}. ${c}`).join('\n');
   const brief = `Task: ${task.title}\nPassing criteria:\n${criteria}`;

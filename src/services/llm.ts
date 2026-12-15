@@ -9,6 +9,21 @@ export function setLlmEnabled(enabled: boolean): void {
   llmEnabled = enabled;
 }
 
+// The NVIDIA decision model marks text and code submissions. Screenshots still need the Anthropic model.
+let decisionEnabled = false;
+
+export function setDecisionEnabled(enabled: boolean): void {
+  decisionEnabled = enabled;
+}
+
+export function markingAvailable(format: 'code' | 'text' | 'screenshot'): boolean {
+  return llmEnabled || (decisionEnabled && format !== 'screenshot');
+}
+
+export function decisionMarkingEnabled(): boolean {
+  return decisionEnabled;
+}
+
 export type ContentBlock =
   | { type: 'text'; text: string }
   | { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg' | 'image/png'; data: string } };
