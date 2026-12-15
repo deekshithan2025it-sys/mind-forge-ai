@@ -1,4 +1,5 @@
 import { askTeacher, llmEnabled } from './llm';
+import { classifierList, subjectTracks, tpl } from './content';
 import type { TaskFormat } from '../types';
 
 // Buckets: skill (Python, Excel) and subject (AI, marketing) earn certificates.
@@ -14,17 +15,6 @@ export interface Classification {
   angles: Angle[];
 }
 
-const SKILLS = ['python', 'excel', 'photoshop', 'illustrator', 'javascript', 'typescript', 'react', 'sql', 'html', 'css', 'java', 'c++', 'git', 'figma', 'powerpoint', 'word', 'tableau', 'power bi'];
-
-const SUBJECT_TRACKS: Record<string, string[]> = {
-  'artificial intelligence': ['Build a chatbot', 'Train an image classifier', 'Predict house prices with regression', 'Build a recommendation engine', 'Sentiment analysis tool for product reviews'],
-  ai: ['Build a chatbot', 'Train an image classifier', 'Predict house prices with regression', 'Build a recommendation engine', 'Sentiment analysis tool for product reviews'],
-  'machine learning': ['Train an image classifier', 'Predict house prices with regression', 'Customer churn model', 'Spam email filter'],
-  marketing: ['Plan a social media campaign', 'Build a landing page funnel', 'Run an SEO audit of a website', 'Write an email marketing sequence'],
-  'data science': ['Clean and analyse a public dataset', 'Build a sales dashboard', 'Predict house prices with regression'],
-};
-
-const OBJECT_WORDS = ['laptop', 'computer', 'phone', 'printer', 'car', 'bicycle', 'camera', 'television', 'tv', 'fridge', 'router', 'tablet', 'mobile', 'smartphone'];
 
 const matches = (text: string, word: string) =>
   new RegExp(`(^|\\s)${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|\\s)`).test(text);
@@ -44,29 +34,27 @@ export function taskFormatFor(topic: string, bucket: Bucket, track?: string): Ta
 
 export function classifyOffline(topic: string): Classification {
   const t = topic.trim().toLowerCase();
-  const skill = SKILLS.find((k) => matches(t, k));
+  const vars = { topic };
+  const skill = classifierList('skills').find((k) => matches(t, k));
   if (skill) {
-    return { bucket: 'skill', note: `${topic} is a practical skill. You can earn a certificate by showing your work.`, angles: [] };
+    return { bucket: 'skill', note: tpl('classify.skill.note', vars), angles: [] };
   }
-  const subject = Object.keys(SUBJECT_TRACKS).find((k) => matches(t, k));
+  const tracks = subjectTracks();
+  const subject = Object.keys(tracks).find((k) => matches(t, k));
   if (subject) {
     return {
       bucket: 'subject',
-      note: `${topic} is a broad field. Choose one practical track to study and certify.`,
-      angles: SUBJECT_TRACKS[subject].map((title) => ({ title, verifiable: true })),
+      note: tpl('classify.subject.note', vars),
+      angles: tracks[subject].map((title) => ({ title, verifiable: true })),
     };
   }
-  if (OBJECT_WORDS.some((w) => matches(t, w))) {
-    return {
-      bucket: 'object',
-      note: `${topic} is a physical object, not a practical skill. You can study it as a knowledge track, which does not give a certificate.`,
-      angles: [],
-    };
+  if (classifierList('objectWords').some((w) => matches(t, w))) {
+    return { bucket: 'object', note: tpl('classify.object.note', vars), angles: [] };
   }
   return {
     bucket: 'subject',
-    note: `${topic} is treated as a broad subject. Choose a practical track to study.`,
-    angles: [`Practical project in ${topic}`, `Case study in ${topic}`, `Hands-on tool exercise in ${topic}`].map((title) => ({ title, verifiable: true })),
+    note: tpl('classify.fallback.note', vars),
+    angles: ['classify.fallback.angle.1', 'classify.fallback.angle.2', 'classify.fallback.angle.3'].map((key) => ({ title: tpl(key, vars), verifiable: true })),
   };
 }
 

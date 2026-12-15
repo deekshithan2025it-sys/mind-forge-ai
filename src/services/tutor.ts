@@ -1,4 +1,4 @@
-import { DIAGRAMS } from './diagrams';
+import { diagramFor, diagramIds } from './diagrams';
 import { askTeacher, llmEnabled, type LlmMessage } from './llm';
 import type { ChatMessage, DiagramId, Lesson, Step } from '../types';
 
@@ -9,7 +9,6 @@ export interface TutorReply {
   diagram?: DiagramId;
 }
 
-const DIAGRAM_IDS = Object.keys(DIAGRAMS) as DiagramId[];
 const OFFLINE_NOTE =
   'Offline tutor mode: AI is not set up on the server, so these are the closest explanations from this step. Add ANTHROPIC_API_KEY to backend/.env for full AI answers.';
 
@@ -17,7 +16,7 @@ function buildSystemPrompt(topic: string, step: Step): string {
   const l = step.lesson;
   const sections = l.sections.map((s) => `### ${s.heading}\n${s.body}`).join('\n\n');
   const faqs = (l.faqs ?? []).map((f) => `Q: ${f.q}\nA: ${f.a}`).join('\n\n');
-  const diagrams = DIAGRAM_IDS.map((id) => `- ${id}: ${DIAGRAMS[id].title}`).join('\n');
+  const diagrams = diagramIds().map((id) => `- ${id}: ${diagramFor(id)?.title ?? id}`).join('\n');
   return `You are a patient, expert teacher helping a student learn "${topic}". The student is currently on the step "${step.title}".
 
 Teach the way a skilled human tutor would:
@@ -61,7 +60,7 @@ export async function replyTo(question: string, step: Step, topic: string, histo
   ];
   const raw = await askTeacher(buildSystemPrompt(topic, step), messages);
   const match = raw.match(/DIAGRAM:\s*([a-z-]+)\s*$/i);
-  const diagram = match && (DIAGRAM_IDS as string[]).includes(match[1]) ? (match[1] as DiagramId) : undefined;
+  const diagram = match && (diagramIds() as string[]).includes(match[1]) ? (match[1] as DiagramId) : undefined;
   const text = cleanMarkdown(raw.replace(/DIAGRAM:\s*[a-z-]+\s*$/i, '').trim());
   return { text, diagram };
 }

@@ -1,4 +1,4 @@
-import { DIAGRAMS } from '../services/diagrams';
+import { diagramFor } from '../services/diagrams';
 import type { DiagramId } from '../types';
 
 const BOX_W = 520;
@@ -70,7 +70,8 @@ function MatrixSvg({ rows, cols, cells, names }: { rows: string[]; cols: string[
 }
 
 export function Diagram({ id }: { id: DiagramId }) {
-  const d = DIAGRAMS[id];
+  const d = diagramFor(id);
+  if (!d) return null;
   return (
     <figure className="rounded-xl border border-line bg-canvas p-4">
       <figcaption className="mb-3 text-sm font-medium text-fg">{d.title}</figcaption>
