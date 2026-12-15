@@ -1,27 +1,11 @@
 import type { CurriculumStep } from './curriculum';
-import { outlineFor } from './outlines';
+import { outlineFor, type OutlineItem } from './outlines';
+import { pyProblems, tpl, tplList, tplTask } from './content';
 import type { DiagramId, Faq, Journey, Lesson, LessonTask, Mcq, Step, TaskFormat } from '../types';
 
 // Built-in lesson outline and fallback generator. The AI teacher (aiCurriculum.ts)
-// replaces this content when an API key is configured.
-export interface Stage {
-  name: string;
-  focus: string;
-  practice: string;
-}
-
-export const GENERIC_STAGES: Stage[] = [
-  { name: 'Foundations', focus: 'the core definitions and the problem the topic solves', practice: 'write a one-paragraph definition in your own words' },
-  { name: 'Core Concepts', focus: 'the main building blocks and how they relate', practice: 'draw a simple diagram linking three building blocks' },
-  { name: 'Key Terminology', focus: 'the vocabulary professionals use every day', practice: 'build a glossary of ten terms with examples' },
-  { name: 'Tools and Methods', focus: 'the tools and methods used in practice', practice: 'choose one tool and list when you would use it' },
-  { name: 'Worked Example', focus: 'a complete example walked through from start to finish', practice: 'rework the example with different inputs' },
-  { name: 'Guided Practice', focus: 'applying the method with guidance at each stage', practice: 'follow a checklist and record each decision' },
-  { name: 'Applied Scenario', focus: 'using the topic to solve a realistic scenario', practice: 'write a short plan for a realistic situation' },
-  { name: 'Analysis and Evaluation', focus: 'judging what works, what fails and why', practice: 'compare two approaches and justify your choice' },
-  { name: 'Real-World Project', focus: 'delivering a small end-to-end project', practice: 'produce a deliverable and a short write-up' },
-  { name: 'Reflection and Mastery', focus: 'consolidating learning and planning next steps', practice: 'write a reflection on your strongest and weakest areas' },
-];
+// replaces this content when an API key is configured. Every sentence, problem and
+// outline here comes from the course content in the database (see content.ts).
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
@@ -38,24 +22,25 @@ export interface StepSource {
   extra?: { diagram?: DiagramId; faqs: Faq[] };
 }
 
-export function genericStep(topic: string, s: Stage, description: string): CurriculumStep {
-  const ctx = description ? ` In this journey the focus is ${description}.` : '';
+export function genericStep(topic: string, s: OutlineItem, description: string): CurriculumStep {
+  const vars = { topic, name: s.name, nameLower: s.name.toLowerCase(), focus: s.focus, practice: s.practice, description };
+  const context = description ? tpl('lesson.context', vars) : '';
   return {
     name: s.name,
     focus: s.focus,
     practice: s.practice,
-    objective: `Understand ${s.focus} as it applies to ${topic}.`,
-    activity: `Apply ${s.name.toLowerCase()} to ${topic}: ${s.practice}.`,
+    objective: tpl('step.objective', vars),
+    activity: tpl('step.activity', vars),
     lesson: {
-      overview: `Welcome to ${s.name}. In this lesson we work through ${s.focus}, building one idea at a time so that every later lesson rests on solid ground.${ctx}`,
+      overview: tpl('lesson.overview', { ...vars, context }),
       sections: [
-        { heading: `What is ${s.name}?`, body: `${topic} can be understood through ${s.focus}. Think of this part as the piece of the puzzle that explains how the whole subject fits together.` },
-        { heading: 'Why it matters', body: `Understanding ${s.focus} lets you make informed decisions about ${topic} rather than guessing. Professionals rely on this knowledge when they plan, build and check their work.` },
-        { heading: 'How to think about it', body: `Break the idea into small parts, explain each in your own words, and test yourself with one concrete case. A useful habit for this lesson is to ${s.practice} before you move on.` },
+        { heading: tpl('lesson.section.what.heading', vars), body: tpl('lesson.section.what.body', vars) },
+        { heading: tpl('lesson.section.why.heading', vars), body: tpl('lesson.section.why.body', vars) },
+        { heading: tpl('lesson.section.think.heading', vars), body: tpl('lesson.section.think.body', vars) },
       ],
-      keyPoints: [`Understand ${s.focus}; later lessons depend on it.`, `Connect each idea in ${topic} to a situation you can observe.`, 'Check your understanding by explaining the idea without notes.'],
-      example: `Suppose a small team must apply ${topic} this week. They begin by ${s.practice}, then compare the result with the expected output before moving on.`,
-      takeaways: [`${s.name} gives you a working understanding of ${topic}.`, `You should be ready to ${s.practice} in your tasks.`],
+      keyPoints: [tpl('lesson.keypoint.1', vars), tpl('lesson.keypoint.2', vars), tpl('lesson.keypoint.3', vars)],
+      example: tpl('lesson.example', vars),
+      takeaways: [tpl('lesson.takeaway.1', vars), tpl('lesson.takeaway.2', vars)],
     },
   };
 }
@@ -69,7 +54,7 @@ function distractors(pool: string[], correct: string, seed: number): string[] {
     const candidate = unique[(seed * 3 + k * 5) % unique.length];
     if (!out.includes(candidate)) out.push(candidate);
   }
-  const fillers = ['Skipping practice and relying on memory alone', 'Ignoring the foundations of the topic', 'Applying the method without checking results'];
+  const fillers = [tpl('mcq.distractor.1'), tpl('mcq.distractor.2'), tpl('mcq.distractor.3')];
   while (out.length < 3) out.push(fillers[out.length]);
   return out;
 }
@@ -77,13 +62,15 @@ function distractors(pool: string[], correct: string, seed: number): string[] {
 export function buildMcqs(curriculum: CurriculumStep[], index: number): Mcq[] {
   const c = curriculum[index];
   const others = curriculum.filter((_, i) => i !== index);
+  const name = { name: c.name };
   const specs = [
-    { question: `Which statement is a key point of the "${c.name}" lesson?`, correct: c.lesson.keyPoints[0], pool: others.flatMap((o) => o.lesson.keyPoints) },
-    { question: `Which takeaway does the "${c.name}" lesson support?`, correct: c.lesson.takeaways[0], pool: others.flatMap((o) => o.lesson.takeaways) },
-    { question: `What is the main focus of the "${c.name}" lesson?`, correct: c.focus, pool: others.map((o) => o.focus) },
-    { question: `Which practical activity fits the "${c.name}" lesson best?`, correct: c.activity, pool: others.map((o) => o.activity) },
-    { question: `Which key point deserves the most practice in the "${c.name}" lesson?`, correct: c.lesson.keyPoints[2], pool: others.flatMap((o) => o.lesson.keyPoints) },
+    { question: tpl('mcq.question.keyPoint', name), correct: c.lesson.keyPoints[0], pool: others.flatMap((o) => o.lesson.keyPoints) },
+    { question: tpl('mcq.question.takeaway', name), correct: c.lesson.takeaways[0], pool: others.flatMap((o) => o.lesson.takeaways) },
+    { question: tpl('mcq.question.focus', name), correct: c.focus, pool: others.map((o) => o.focus) },
+    { question: tpl('mcq.question.activity', name), correct: c.activity, pool: others.map((o) => o.activity) },
+    { question: tpl('mcq.question.practice', name), correct: c.lesson.keyPoints[2], pool: others.flatMap((o) => o.lesson.keyPoints) },
   ];
+  const explanation = tpl('mcq.explanation', name);
   return specs.map((sp, i) => {
     const options = [sp.correct, ...distractors(sp.pool, sp.correct, index + i)];
     const rotation = (i + index) % 4;
@@ -92,46 +79,27 @@ export function buildMcqs(curriculum: CurriculumStep[], index: number): Mcq[] {
       question: sp.question,
       options: rotated,
       answer: rotated.indexOf(sp.correct),
-      explanation: `Correct. The "${c.name}" lesson teaches this directly. Review its teaching section if you chose another option.`,
+      explanation,
     };
   });
 }
 
-// Practice problems for Python lessons. Each lesson uses three in rotation.
-const PY_PROBLEMS = [
-  'Write a function reverse_string(s) that returns the reversed string.',
-  'Write a function total(numbers) that returns the sum of a list without using sum().',
-  'Write a function count_vowels(text) that returns how many vowels the text contains.',
-  'Write a program that prints FizzBuzz for the numbers 1 to 30.',
-  'Write a function is_palindrome(word) that returns True when the word reads the same backwards.',
-  'Write a function largest(numbers) that returns the largest value without using max().',
-  'Write a function word_count(sentence) that returns a dictionary counting each word.',
-  'Write a function celsius_to_fahrenheit(c) that returns the temperature in Fahrenheit.',
-  'Write a function unique(items) that removes duplicates and keeps the original order.',
-  'Write a function fibonacci(n) that returns the first n Fibonacci numbers as a list.',
-];
-
 // Three tasks per lesson in the journey's format.
 export function templateTasks(name: string, focus: string, practice: string, topic: string, format: TaskFormat, index: number): LessonTask[] {
+  const vars = { name, nameLower: name.toLowerCase(), focus, practice, topic };
   if (format === 'code') {
+    const problems = pyProblems();
+    const criteria = tplTask('task.code').criteria;
     return [0, 1, 2].map((k) => ({
-      title: PY_PROBLEMS[(index * 3 + k) % PY_PROBLEMS.length],
-      criteria: ['The code runs without errors', 'It returns the correct result for the examples in the problem'],
+      title: problems[(index * 3 + k) % problems.length],
+      criteria,
       artifact: 'code',
     }));
   }
   if (format === 'screenshot') {
-    return [
-      { title: `Build a working ${name.toLowerCase()} step for ${topic} and upload a screenshot of the result`, criteria: ['The screenshot shows the working feature', 'The screen is readable and not cropped'], artifact: 'screenshot' },
-      { title: `Upload a second screenshot of your ${topic} work showing a different part`, criteria: ['Shows a different part of the work', 'Matches what the lesson describes'], artifact: 'screenshot' },
-      { title: `Upload a screenshot that demonstrates ${focus}`, criteria: ['Clearly relates to the lesson focus', 'Shows the result, not only the setup'], artifact: 'screenshot' },
-    ];
+    return ['task.screenshot.1', 'task.screenshot.2', 'task.screenshot.3'].map((key) => ({ ...tplTask(key, vars), artifact: 'screenshot' }));
   }
-  return [
-    { title: `Choose one practical task related to ${name.toLowerCase()} (for example, cleaning a laptop fan or replacing a battery) and write its steps`, criteria: ['Each step is numbered and specific', 'States the expected result of the task'], artifact: 'text' },
-    { title: 'Write a checklist of the preparation and safety steps for the task you chose', criteria: ['Lists at least three preparation steps', 'Mentions one safety or data-protection point'], artifact: 'text' },
-    { title: 'Write a short reflection on what you would improve in your steps', criteria: ['Names one concrete improvement', 'Explains why it matters'], artifact: 'text' },
-  ];
+  return ['task.text.1', 'task.text.2', 'task.text.3'].map((key) => ({ ...tplTask(key, vars), artifact: 'text' }));
 }
 
 export function templateSource(c: CurriculumStep, topic: string, mcq: Mcq[], format: TaskFormat, index: number): StepSource {
@@ -140,8 +108,8 @@ export function templateSource(c: CurriculumStep, topic: string, mcq: Mcq[], for
     focus: c.focus,
     objective: c.objective,
     activity: c.activity,
-    instructions: ['Read the lesson fully, including the worked example.', 'Complete the tasks and attach your evidence.', 'Answer the MCQ without notes, then review the explanations.'],
-    expectedOutput: `Evidence showing ${c.name.toLowerCase()} in ${topic}.`,
+    instructions: tplList('step.instructions'),
+    expectedOutput: tpl('step.expectedOutput', { nameLower: c.name.toLowerCase(), topic }),
     tasks: templateTasks(c.name, c.focus, c.practice, topic, format, index),
     lesson: c.lesson,
     mcq,
@@ -193,39 +161,30 @@ export function finalQuestions(journey: Journey): Mcq[] {
 // Final tasks: three integrative tasks in the journey's format (30 marks).
 export function finalTasks(journey: Journey): LessonTask[] {
   const format = journey.taskFormat ?? 'text';
-  const t = journey.topic;
-  const first = journey.steps[0].title;
-  const middle = journey.steps[Math.floor(journey.steps.length / 2)].title;
-  const last = journey.steps[journey.steps.length - 1].title;
+  const vars = {
+    topic: journey.topic,
+    first: journey.steps[0].title,
+    middle: journey.steps[Math.floor(journey.steps.length / 2)].title,
+    last: journey.steps[journey.steps.length - 1].title,
+  };
   if (format === 'code') {
-    return [
-      { title: `Write a Python program that combines an idea from "${first}" and "${middle}" to solve a small problem in ${t}`, criteria: ['The program runs without errors', 'It produces the correct output for the example input'], artifact: 'code' },
-      { title: 'Write a function that validates a list of records and returns clear error messages for bad entries', criteria: ['Handles empty and invalid input', 'Returns readable error messages'], artifact: 'code' },
-      { title: `Write a program that summarises results from a list of records, based on "${last}"`, criteria: ['Calculates the summary correctly', 'Prints the result in a readable form'], artifact: 'code' },
-    ];
+    return [tplTask('final.code.1', vars), tplTask('final.code.2', vars), tplTask('final.code.3', vars)].map((t) => ({ ...t, artifact: 'code' }));
   }
   if (format === 'screenshot') {
-    return [
-      { title: `Build a small end-to-end ${t} piece that draws on "${first}" and "${middle}", and upload a screenshot`, criteria: ['The screenshot shows the working result', 'It reflects both lessons'], artifact: 'screenshot' },
-      { title: 'Upload a screenshot of a result you checked for correctness, with a one-line note on how you checked it', criteria: ['The screenshot shows a checked result', 'The note explains the check'], artifact: 'screenshot' },
-      { title: `Upload a screenshot of a short summary you wrote for a non-expert on "${last}"`, criteria: ['Readable and plain-language', 'Mentions one limitation'], artifact: 'screenshot' },
-    ];
+    return [tplTask('final.screenshot.1', vars), tplTask('final.screenshot.2', vars), tplTask('final.screenshot.3', vars)].map((t) => ({ ...t, artifact: 'screenshot' }));
   }
-  return [
-    { title: `Integrate "${first}" and "${middle}" into one short piece of work for ${t}`, criteria: ['Shows how both lessons connect', 'Includes one concrete example'], artifact: 'text' },
-    { title: `Write numbered steps for a practical task in ${t} that you choose, and state the expected result`, criteria: ['Each step is specific and correct', 'States the expected result'], artifact: 'text' },
-    { title: `Write a summary for a non-expert covering "${last}" and one limitation`, criteria: ['Uses plain language and explains any jargon', 'Names one realistic limitation'], artifact: 'text' },
-  ];
+  return [tplTask('final.text.1', vars), tplTask('final.text.2', vars), tplTask('final.text.3', vars)].map((t) => ({ ...t, artifact: 'text' }));
 }
 
 export function generateSummary(step: Step): string {
-  const mcq = step.mcqStatus === 'completed' ? `MCQ score ${step.mcqScore}/5`
-    : step.mcqStatus === 'skipped' ? 'MCQ skipped' : 'MCQ not attempted';
-  const tasks = step.taskScore !== undefined ? `tasks score ${step.taskScore}/10` : 'tasks not submitted';
+  const mcq = step.mcqStatus === 'completed'
+    ? tpl('summary.mcqScore', { score: String(step.mcqScore) })
+    : step.mcqStatus === 'skipped' ? tpl('summary.mcqSkipped') : tpl('summary.mcqNone');
+  const tasks = step.taskScore !== undefined ? tpl('summary.tasksScore', { score: String(step.taskScore) }) : tpl('summary.tasksNone');
   return [
-    `Concepts learned: ${step.lesson.keyPoints.join(' ')}`,
-    `Skills developed: ${step.skills.join(', ')}`,
-    `Assessments: ${mcq}; ${tasks}.`,
-    `Key takeaway: ${step.lesson.takeaways[0]}`,
+    tpl('summary.concepts', { keyPoints: step.lesson.keyPoints.join(' ') }),
+    tpl('summary.skills', { skills: step.skills.join(', ') }),
+    tpl('summary.assessments', { mcq, tasks }),
+    tpl('summary.takeaway', { takeaway: step.lesson.takeaways[0] }),
   ].join('\n\n');
 }

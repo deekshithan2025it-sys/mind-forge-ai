@@ -1,6 +1,8 @@
-import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
+import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteQuestion, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
 import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
 import { setLlmEnabled } from './llm';
+import { setQuestionBank } from './interview/questionBank';
+import { setContent } from './content';
 
 // Sign-in, sign-out and loading the signed-in user's data from the backend.
 
@@ -9,7 +11,7 @@ setAuthLostHandler(() => signOut());
 
 // Replaces the browser copy of this user's data with the server's copy.
 export async function loadRemoteData(): Promise<void> {
-  const [user, prefs, journeys, reminders, interviews, ai] = await Promise.all([
+  const [user, prefs, journeys, reminders, interviews, ai, questions, content] = await Promise.all([
     api.me(),
     api.getPreferences(),
     api.listJourneys(),
@@ -17,8 +19,12 @@ export async function loadRemoteData(): Promise<void> {
     api.listInterviews(),
     // If this check fails, the app keeps its built-in offline behaviour.
     api.aiStatus().catch(() => ({ enabled: false })),
+    api.listQuestions(),
+    api.listContent(),
   ]);
   setLlmEnabled(ai.enabled);
+  setQuestionBank(questions.map(fromRemoteQuestion));
+  setContent(content);
 
   const { language, fontSize, fontFamily, ...display } = prefs;
   const email = user.email;

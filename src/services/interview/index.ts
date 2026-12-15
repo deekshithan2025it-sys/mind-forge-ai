@@ -1,5 +1,5 @@
 import { uid } from '../simulatedAI';
-import { questionPool } from './questionBank';
+import { questionBankLoaded, questionPool } from './questionBank';
 import { mockEvaluator, type AnswerEvaluator } from './evaluator';
 import { submitRemoteInterview } from '../sync';
 
@@ -71,6 +71,7 @@ export const CATEGORY_NEXT_STEPS: Record<InterviewCategory, string[]> = {
 
 // askedIds: questions this student has already seen, which are used last.
 export function buildInterview(config: InterviewConfig, ownerEmail: string, askedIds: ReadonlySet<string> = new Set()): InterviewRecord {
+  if (!questionBankLoaded()) throw new Error('The question bank could not be loaded. Check your connection and try again.');
   const questions = questionPool(config.category, config.difficulty, config.role, askedIds).slice(0, config.count);
   return {
     id: uid(),

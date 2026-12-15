@@ -1,6 +1,7 @@
 import { outlineFor } from './outlines';
 import { askTeacher } from './llm';
-import { assembleJourney, buildMcqs, genericStep, makeStep, templateSource, templateTasks, type Stage, type StepSource } from './simulatedAI';
+import { assembleJourney, buildMcqs, genericStep, makeStep, templateSource, templateTasks, type StepSource } from './simulatedAI';
+import type { OutlineItem } from './outlines';
 import type { Journey, LessonSection, LessonTask, Mcq, TaskFormat } from '../types';
 
 // Writes each lesson with the AI teacher: teaching sections, worked example,
@@ -13,7 +14,7 @@ const FORMAT_RULES: Record<TaskFormat, string> = {
   text: 'Tasks ask the learner to choose a practical task related to the topic (name three examples in the task text) and write its numbered steps. Criteria check that the steps are specific, correct and complete.',
 };
 
-function lessonPrompt(topic: string, description: string, difficulty: string, stage: Stage, n: number, format: TaskFormat): string {
+function lessonPrompt(topic: string, description: string, difficulty: string, stage: OutlineItem, n: number, format: TaskFormat): string {
   return `Topic: ${topic}
 Level: ${difficulty}
 Learner's focus: ${description || 'general understanding'}
@@ -45,7 +46,7 @@ function extractJson(raw: string): unknown {
 const isStrArr = (v: unknown, n: number): v is string[] =>
   Array.isArray(v) && v.length >= n && v.every((x) => typeof x === 'string' && x.trim().length > 0);
 
-function toSource(data: unknown, stage: Stage, topic: string, format: TaskFormat, index: number): StepSource {
+function toSource(data: unknown, stage: OutlineItem, topic: string, format: TaskFormat, index: number): StepSource {
   const d = data as Record<string, unknown>;
   const rawSections = Array.isArray(d.sections) ? (d.sections as { heading?: unknown; body?: unknown }[]) : [];
   const sections: LessonSection[] = rawSections.filter((s): s is LessonSection => typeof s.heading === 'string' && typeof s.body === 'string');

@@ -16,6 +16,8 @@ import type {
   UserPreferences,
 } from '../types';
 
+import type { ContentPayload } from './content';
+
 // The preferences the backend stores: display preferences plus language and font settings.
 export type StoredPreferences = UserPreferences & Settings;
 
@@ -283,6 +285,26 @@ export function fromRemoteReminder(r: RemoteReminder, ownerEmail: string): Remin
   return { id: r.id, ownerEmail, title: r.title, at: toLocalInput(r.at) };
 }
 
+export interface RemoteQuestion {
+  id: string;
+  category: InterviewQuestion['category'];
+  difficulty: InterviewQuestion['difficulty'];
+  role: InterviewQuestion['role'] | null;
+  text: string;
+  modelAnswer: string;
+}
+
+export function fromRemoteQuestion(r: RemoteQuestion): InterviewQuestion {
+  return {
+    id: r.id,
+    category: r.category,
+    difficulty: r.difficulty,
+    role: r.role ?? undefined,
+    text: r.text,
+    modelAnswer: r.modelAnswer,
+  };
+}
+
 export function fromRemoteInterview(r: RemoteInterview, ownerEmail: string): InterviewRecord {
   const questions = r.questions;
   const byId = new Map(r.answers.map((a) => [a.questionId, a]));
@@ -399,6 +421,9 @@ export const api = {
   patchInterview: (id: string, body: { answers: { questionId: string; text: string; timedOut: boolean }[]; progress: { index: number; reviewing: boolean } }) =>
     request<RemoteInterview>('PATCH', `/interviews/${id}`, body),
   submitInterview: (id: string) => request<RemoteInterview>('POST', `/interviews/${id}/submit`),
+
+  listQuestions: () => request<RemoteQuestion[]>('GET', '/questions'),
+  listContent: () => request<ContentPayload>('GET', '/content'),
 
   aiStatus: () => request<{ enabled: boolean }>('GET', '/ai/status'),
   aiMessages: (body: { system: string; messages: unknown[]; maxTokens: number }) =>
