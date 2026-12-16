@@ -223,7 +223,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
                     <p className="font-semibold text-fg"><span className="text-xs font-bold uppercase tracking-wider text-fg-subtle">Q{i + 1} · </span>{q.text}</p>
                     <button className="btn-ghost shrink-0 !py-1.5" disabled={submitting} onClick={() => goTo(i, false)}><Edit3 size={14} />Edit</button>
                   </div>
-                  <p className={`line-clamp-3 whitespace-pre-wrap rounded-xl p-3 text-sm ${has ? 'bg-surface-2/50 text-fg-muted' : 'border border-dashed border-line text-fg-subtle'}`}>{record.answers[i].text.trim() || 'No answer yet.'}</p>
+                  <p data-no-translate={has ? true : undefined} className={`line-clamp-3 whitespace-pre-wrap rounded-xl p-3 text-sm ${has ? 'bg-surface-2/50 text-fg-muted' : 'border border-dashed border-line text-fg-subtle'}`}>{record.answers[i].text.trim() || 'No answer yet.'}</p>
                 </div>
               </li>
             );

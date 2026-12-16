@@ -4,8 +4,8 @@ import { FONT_FAMILY, setPreferences, setSettings, useAppState } from '../store'
 import type { FontFamilyKey, ReadAloudAccent, Settings as SettingsT, UserPreferences } from '../types';
 import { accentStatus, speak } from '../services/speech';
 import { PageHeader } from '../components/ui';
+import { LANGUAGE_OPTIONS } from '../services/translator';
 
-const LANGUAGES = ['English', 'Tamil', 'Hindi', 'Malayalam', 'Telugu', 'French'];
 const FONT_SIZES = [14, 16, 18, 20];
 const FONT_TYPES: { value: FontFamilyKey; label: string }[] = [
   { value: 'default', label: 'Plus Jakarta Sans (default)' },
@@ -128,8 +128,8 @@ export function Settings() {
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className="field-label" htmlFor="s-lang"><Languages size={11} className="mr-1 inline" />Language</label>
-            <select id="s-lang" className="input" value={settings.language} onChange={(e) => updateSettings({ language: e.target.value })}>
-              {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
+            <select id="s-lang" className="input" data-no-translate value={settings.language} onChange={(e) => updateSettings({ language: e.target.value })}>
+              {LANGUAGE_OPTIONS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
             </select>
           </div>
           <div>
@@ -147,7 +147,7 @@ export function Settings() {
         </div>
         {settings.language !== 'English' && (
           <p className="notice-accent !text-sm">
-            {settings.language} is saved as your preference. Full interface translation is not included in this version, so the app stays in English for now.
+            The app is shown in {settings.language}. Text is translated by AI the first time it appears, so a few words may stay in English for a moment. Code and what you write are not translated, and Nova answers in {settings.language}.
           </p>
         )}
         <div className="rounded-2xl border border-dashed border-line p-4">

@@ -2,6 +2,7 @@ import { diagramFor, diagramIds } from './diagrams';
 import { api, ApiError, streamAiMessages } from './api';
 import { aiEnabled, aiFlagsAllOff, askTeacher, decisionModelEnabled, refreshAiFlags, type LlmMessage } from './llm';
 import type { ChatMessage, DiagramId, Lesson, Step } from '../types';
+import { currentTranslationLanguage } from './translator';
 
 // Nova, the AI assistant on each lesson. When a chat model is set up on the server (Anthropic, or
 // the NVIDIA-hosted chat model), it answers like a full AI assistant, streaming the answer and
@@ -74,6 +75,8 @@ function buildSystemPrompt(topic: string, step: Step, history: ChatMessage[], co
   const diagrams = diagramIds().map((id) => `- ${id}: ${diagramFor(id)?.title ?? id}`).join('\n');
   const notes = latestMemory(history);
   const elsewhere = otherLessonNotes(context);
+  const language = currentTranslationLanguage();
+  const languageRule = language === 'English' ? '' : `\n\nThe student has chosen ${language} as their language. Always reply in ${language}, written in its own script, even when the lesson or the question is in English. Keep code, commands and widely used technical terms (and the names MindForge AI and Nova) as they are, adding the ${language} meaning in brackets the first time when it helps. If the student explicitly asks for English, use English.`;
   return `You are Nova, the AI assistant in MindForge AI, a learning platform. The student is learning "${topic}" and is currently on the lesson "${step.title}". Your name is simply Nova: never call yourself a professor or use any title. If asked who you are, say you are Nova, the AI assistant in MindForge AI.
 
 Be as capable and helpful as the best AI assistants:
@@ -83,7 +86,7 @@ Be as capable and helpful as the best AI assistants:
 - Format with Markdown: **bold** for key terms, bullet or numbered lists for steps and options, tables for comparisons, fenced code blocks with the language name for any code, and ## headings only for long answers. Short answers need no headings.
 - Use concrete examples and analogies. Define technical terms the first time you use them.
 - Be honest about uncertainty and never invent facts, sources or numbers.
-- Ask a short follow-up or check question only when it genuinely helps; not after every answer.
+- Ask a short follow-up or check question only when it genuinely helps; not after every answer.${languageRule}
 
 Your manner: warm, clear and encouraging, with the calm confidence of an experienced teacher. Courteous and friendly, no slang, an occasional light touch of humour.
 

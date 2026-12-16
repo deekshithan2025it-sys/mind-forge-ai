@@ -479,12 +479,12 @@ export function StepWorkspace() {
               )}
               {step.chat.map((m, i) =>
                 m.role === 'user' ? (
-                  <div key={i} className="page-enter ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm text-on-accent">
+                  <div key={i} data-no-translate className="page-enter ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-3 text-sm text-on-accent">
                     {m.text}
                   </div>
                 ) : (
                   <div key={i} className="page-enter group max-w-[92%] rounded-2xl rounded-bl-md border border-line/70 bg-surface px-4 py-3 text-fg-muted">
-                    <Markdown text={m.text} />
+                    <div data-no-translate><Markdown text={m.text} /></div>
                     {m.diagram && <div className="mt-3"><Diagram id={m.diagram} /></div>}
                     <div className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <CopyButton text={m.text} />
@@ -495,7 +495,7 @@ export function StepWorkspace() {
               {streaming !== null && (
                 <div className="max-w-[92%] rounded-2xl rounded-bl-md border border-accent/30 bg-surface px-4 py-3 text-fg-muted" aria-live="polite">
                   {streaming ? (
-                    <Markdown text={streaming} />
+                    <div data-no-translate><Markdown text={streaming} /></div>
                   ) : (
                     <div className="flex items-center gap-1.5" role="status" aria-label="Nova is thinking">
                       {[0, 1, 2].map((k) => <span key={k} className="h-2 w-2 animate-bounce rounded-full bg-accent" style={{ animationDelay: `${k * 150}ms` }} />)}

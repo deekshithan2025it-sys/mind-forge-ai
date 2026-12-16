@@ -59,7 +59,7 @@ function AttachmentList({ items, onRemove }: { items: Attachment[]; onRemove?: (
           {a.kind === 'document' && (a.text || a.images?.length) ? (
             <details className="mt-1">
               <summary className="cursor-pointer text-fg-subtle">Show what was read from this file</summary>
-              {a.text && <p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded bg-canvas p-2">{a.text.slice(0, 3000)}{a.text.length > 3000 ? '…' : ''}</p>}
+              {a.text && <p data-no-translate className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded bg-canvas p-2">{a.text.slice(0, 3000)}{a.text.length > 3000 ? '…' : ''}</p>}
               {a.images?.map((url, k) => <img key={k} src={url} alt={`${a.name}, picture ${k + 1}`} className="mt-2 max-h-40 rounded" />)}
             </details>
           ) : null}

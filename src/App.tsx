@@ -5,6 +5,7 @@ import { LogoMark, Wordmark } from './components/Art';
 import { currentAccount, FONT_FAMILY, useAppState } from './store';
 import { hasToken } from './services/api';
 import { loadRemoteData, signOut } from './services/session';
+import { setTranslationLanguage } from './services/translator';
 import { clearSyncError, reportSyncError, useSyncError } from './services/sync';
 import { SearchBox } from './components/SearchBox';
 import { ActiveTime } from './components/ActiveTime';
@@ -195,7 +196,9 @@ function Private({ children }: { children: ReactNode }) {
 }
 
 export default function App() {
-  const { settings, preferences } = useAppState();
+  const state = useAppState();
+  const { settings, preferences } = state;
+  const accountId = currentAccount(state)?.email;
 
   // Refresh this user's data from the backend whenever the app opens with a saved sign-in.
   useEffect(() => {
@@ -210,6 +213,11 @@ export default function App() {
     document.documentElement.style.fontSize = `${settings.fontSize + (preferences.largeText ? 4 : 0)}px`;
     document.body.style.fontFamily = FONT_FAMILY[settings.fontFamily];
   }, [settings.fontSize, settings.fontFamily, preferences.theme, preferences.largeText]);
+
+  // Show the interface in the language chosen in Settings (translated by the AI on the server).
+  useEffect(() => {
+    setTranslationLanguage(accountId && hasToken() ? settings.language : 'English');
+  }, [settings.language, accountId]);
 
   return (
     <Routes>

@@ -429,6 +429,9 @@ export const api = {
   // Reads an uploaded PDF, Word or text file on the server and returns its text and pictures.
   extractDocument: (body: { name: string; data: string }) =>
     request<{ name: string; text: string; images: string[]; pages: number; truncated: boolean }>('POST', '/files/extract', body),
+  // Translates interface texts into one of the supported languages (cached on the server).
+  translate: (body: { language: string; texts: string[] }) =>
+    request<{ translations: string[] }>('POST', '/ai/translate', body),
   aiMentor: (body: { question: string; lessonTitle: string; passages: Record<string, string> }) =>
     request<{ choice: string; probability: number }>('POST', '/ai/mentor', body),
   aiGrade: (body: { taskTitle: string; criteria: string[]; submission: string; format: 'text' | 'code'; runOutput?: string }) =>

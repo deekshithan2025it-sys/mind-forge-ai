@@ -39,7 +39,7 @@ export function AnswerReview({
         <p className="font-display text-lg font-semibold text-fg">{question.text}</p>
       </div>
 
-      <div className="whitespace-pre-wrap rounded-2xl border-l-2 border-accent bg-surface-2/50 p-4 text-sm text-fg-muted">
+      <div data-no-translate={answer.text.trim() ? true : undefined} className="whitespace-pre-wrap rounded-2xl border-l-2 border-accent bg-surface-2/50 p-4 text-sm text-fg-muted">
         {answer.text.trim() || 'No answer was given.'}
       </div>
       {answer.timedOut && <p className="notice-warning !text-xs">The time for this question ran out before you moved on.</p>}
