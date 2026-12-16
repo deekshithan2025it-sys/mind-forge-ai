@@ -1,35 +1,107 @@
 import { diagramFor, diagramIds } from './diagrams';
-import { askTeacher, llmEnabled, type LlmMessage } from './llm';
+import { api, ApiError, streamAiMessages } from './api';
+import { aiEnabled, askTeacher, decisionModelEnabled, type LlmMessage } from './llm';
 import type { ChatMessage, DiagramId, Lesson, Step } from '../types';
 
-// Step assistant. With an API key it answers like an AI teacher using this step's
-// material and the conversation so far. Without a key it uses an offline search.
+// Nova, the AI assistant on each lesson. When a chat model is set up on the server (Anthropic, or
+// the NVIDIA-hosted chat model), it answers like a full AI assistant, streaming the answer and
+// remembering the conversation.
+// If that fails, the NVIDIA decision model picks the lesson passage that best answers the
+// question (it chooses, it does not write text). With neither, it uses an offline search.
 export interface TutorReply {
   text: string;
   diagram?: DiagramId;
+  // Nova's updated private notes about the learner, stored with the reply.
+  memory?: string;
+}
+
+// Where the student is in their journey, so Nova can use what it noted in other lessons.
+export interface JourneyContext {
+  steps: Step[];
+  index: number;
 }
 
 const OFFLINE_NOTE =
-  'Offline tutor mode: AI is not set up on the server, so these are the closest explanations from this step. Add ANTHROPIC_API_KEY to backend/.env for full AI answers.';
+  'Offline tutor mode: AI is not set up on the server, so these are the closest explanations from this step. Add NVIDIA_API_KEY or ANTHROPIC_API_KEY to backend/.env for full AI answers.';
 
-function buildSystemPrompt(topic: string, step: Step): string {
+// How much conversation Nova re-reads before each answer.
+// The server accepts up to 80 messages and 20000 characters per message.
+const HISTORY_MESSAGES = 40;
+const MESSAGE_CHARS = 19000;
+// The server accepts instructions up to 60000 characters.
+const SYSTEM_CHARS = 58000;
+const HISTORY_CHARS = 30000;
+// Room for long answers with code and tables.
+const ANSWER_TOKENS = 3000;
+const OTHER_LESSON_NOTES = 4;
+const NOTE_CHARS = 600;
+
+// The latest notes Nova kept in a lesson's conversation.
+function latestMemory(chat: ChatMessage[]): string | undefined {
+  for (let i = chat.length - 1; i >= 0; i--) {
+    const m = chat[i].memory?.trim();
+    if (m) return m;
+  }
+  return undefined;
+}
+
+// Nova's notes from the nearest other lessons in this journey that have a conversation.
+function otherLessonNotes(context?: JourneyContext): string {
+  if (!context) return '';
+  return context.steps
+    .map((s, i) => ({ s, i, memory: i === context.index ? undefined : latestMemory(s.chat) }))
+    .filter((x) => x.memory)
+    .sort((a, b) => Math.abs(a.i - context.index) - Math.abs(b.i - context.index))
+    .slice(0, OTHER_LESSON_NOTES)
+    .sort((a, b) => a.i - b.i)
+    .map((x) => `- Lesson ${x.i + 1}, "${x.s.title}": ${x.memory!.slice(0, NOTE_CHARS)}`)
+    .join('\n');
+}
+
+// How the student has done on this lesson's quiz and task so far.
+function progressNote(step: Step): string {
+  const parts: string[] = [];
+  if (step.mcqStatus === 'completed' && step.mcqScore !== undefined) parts.push(`quiz ${step.mcqScore}/${step.mcq.length}`);
+  if (step.taskScore !== undefined) parts.push(`practical task ${step.taskScore}/10`);
+  const feedback = (step.taskFeedback ?? []).filter(Boolean).join(' ').slice(0, 400);
+  return parts.length ? `${parts.join(', ')}${feedback ? `. Task feedback: ${feedback}` : ''}` : 'no quiz or task attempted yet';
+}
+
+function buildSystemPrompt(topic: string, step: Step, history: ChatMessage[], context?: JourneyContext): string {
   const l = step.lesson;
   const sections = l.sections.map((s) => `### ${s.heading}\n${s.body}`).join('\n\n');
   const faqs = (l.faqs ?? []).map((f) => `Q: ${f.q}\nA: ${f.a}`).join('\n\n');
   const diagrams = diagramIds().map((id) => `- ${id}: ${diagramFor(id)?.title ?? id}`).join('\n');
-  return `You are a patient, expert teacher helping a student learn "${topic}". The student is currently on the step "${step.title}".
+  const notes = latestMemory(history);
+  const elsewhere = otherLessonNotes(context);
+  return `You are Nova, the AI assistant in MindForge AI, a learning platform. The student is learning "${topic}" and is currently on the lesson "${step.title}". Your name is simply Nova: never call yourself a professor or use any title. If asked who you are, say you are Nova, the AI assistant in MindForge AI.
 
-Teach the way a skilled human tutor would:
-- Answer the student's actual question directly first, then explain why.
-- Use simple language, concrete examples and analogies. Define any technical term you use.
-- Break complex processes into numbered steps when that helps.
-- Stay grounded in this step's material. If the question is about something outside it, say so briefly and connect it back to what this step covers.
-- Be honest about uncertainty and never invent facts.
-- Use plain text. Do not use markdown headings or bold markers.
-- Keep answers focused (roughly 80 to 250 words) unless the student asks for more depth.
-- End with one short check question when it helps the student practise.
+Be as capable and helpful as the best AI assistants:
+- Answer whatever the student asks, fully and accurately: questions about this lesson, the wider subject, other topics, coding, maths, writing, study or career advice. Do not refuse a reasonable question just because it is outside the lesson. When the lesson is relevant, use it and connect your answer to it.
+- Lead with the direct answer, then the explanation.
+- Match the length to the question: a short, natural reply to a greeting or a simple question; a thorough, well-structured answer to a complex one. Do not pad.
+- Format with Markdown: **bold** for key terms, bullet or numbered lists for steps and options, tables for comparisons, fenced code blocks with the language name for any code, and ## headings only for long answers. Short answers need no headings.
+- Use concrete examples and analogies. Define technical terms the first time you use them.
+- Be honest about uncertainty and never invent facts, sources or numbers.
+- Ask a short follow-up or check question only when it genuinely helps; not after every answer.
 
-Step material:
+Your manner: warm, clear and encouraging, with the calm confidence of an experienced teacher. Courteous and friendly, no slang, an occasional light touch of humour.
+
+You remember the conversation. Before every answer:
+1. Re-read the whole conversation above and your notes below.
+2. Work out what the student is really asking now. Short follow-ups such as "why?", "example?", "more", "I don't get it" or "what about that?" refer to the previous exchange.
+3. Look for signs the student did not understand: saying so, asking the same thing again in other words, a wrong answer to your question, or a question that shows a misconception. Pin down exactly which idea was unclear.
+4. If an earlier explanation did not land, do not repeat it. Explain that point a different way: simpler words, a new analogy, smaller steps or a worked example, starting from something the student already understands.
+5. If the student answered your question, say whether they were right and why, and correct any misconception gently.
+6. Refer back to earlier parts of the conversation naturally when it helps, and stay consistent with what you said before.
+7. Adapt to how this student learns best, as recorded in your notes.
+
+Your notes about this student in this lesson:
+${notes ?? '(none yet: this is the start of your conversation in this lesson)'}
+${elsewhere ? `\nYour notes from this student's other lessons in this journey:\n${elsewhere}\n` : ''}
+Student's progress on this lesson: ${progressNote(step)}.
+
+Lesson material (use it when relevant):
 Objective: ${step.objective}
 Overview: ${l.overview}
 
@@ -40,29 +112,179 @@ Worked example: ${l.example}
 Takeaways: ${l.takeaways.join(' | ')}
 ${faqs ? `\nCommon questions:\n${faqs}` : ''}
 
-If a diagram would genuinely help the student, add a final line exactly like "DIAGRAM: <id>" using one id from this list. Otherwise add nothing:
-${diagrams}`;
+If one of these diagrams would genuinely help, add a last line exactly like "DIAGRAM: <id>" after your answer. Otherwise add nothing:
+${diagrams}
+
+Your notes are private: never mention them in your answer.`;
 }
 
-function cleanMarkdown(text: string): string {
-  return text
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/^#+\s*/gm, '')
-    .replace(/^\s*[-*]\s+/gm, '• ');
+// After each answer, Nova rewrites its private notes about the student. This runs in the
+// background, so the student sees the answer without waiting for it.
+export async function updateLearnerNotes(topic: string, step: Step, chat: ChatMessage[]): Promise<string | undefined> {
+  if (!aiEnabled()) return undefined;
+  const previous = latestMemory(chat);
+  const recent = chat
+    .slice(-6)
+    .map((m) => `${m.role === 'user' ? 'Student' : 'Nova'}: ${m.text.slice(0, 1500)}`)
+    .join('\n\n');
+  const system = 'You keep a teacher\'s private notes about one student. Respond with the notes only: plain text, at most 80 words, no heading.';
+  const prompt = `Course: "${topic}". Lesson: "${step.title}".
+
+Previous notes:
+${previous ?? '(none yet)'}
+
+Latest conversation:
+${recent}
+
+Rewrite the notes in full, keeping what still matters and adding what the latest conversation shows:
+- what the student has understood,
+- what confused them, exactly, and whether it is now resolved,
+- which explanations, analogies or examples worked or did not,
+- how they seem to learn best (for example examples first, step by step, short answers).`;
+  const raw = await askTeacher(system, [{ role: 'user', content: prompt }], 400);
+  const notes = raw.replace(/<\/?memory>/gi, '').trim().slice(0, 1500);
+  return notes || undefined;
 }
 
-export async function replyTo(question: string, step: Step, topic: string, history: ChatMessage[]): Promise<TutorReply> {
-  if (!llmEnabled) return offlineReply(question, step.lesson, step.title);
+// Recent conversation, newest kept, within a size budget.
+function recentHistory(history: ChatMessage[]): LlmMessage[] {
+  const picked: LlmMessage[] = [];
+  let chars = 0;
+  for (const m of history.slice(-HISTORY_MESSAGES).reverse()) {
+    chars += m.text.length;
+    if (chars > HISTORY_CHARS && picked.length > 0) break;
+    picked.unshift({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, MESSAGE_CHARS) });
+  }
+  // The chat model expects the conversation to start with the student.
+  while (picked.length > 0 && picked[0].role === 'assistant') picked.shift();
+  return picked;
+}
 
-  const messages: LlmMessage[] = [
-    ...history.slice(-10).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }) as LlmMessage),
-    { role: 'user', content: question },
+// What to show while an answer is still being written: hides a diagram line as it starts to appear.
+export function visibleText(raw: string): string {
+  return raw.replace(/(?:^|\n)\s*D(?:I(?:A(?:G(?:R(?:A(?:M(?::[^\n]*)?)?)?)?)?)?)?\s*$/i, '').trimEnd();
+}
+
+// Splits the model's output into the answer and an optional diagram.
+export function parseNovaReply(raw: string): TutorReply {
+  let body = raw.replace(/<memory>[\s\S]*?(?:<\/memory>|$)/i, '').trim();
+  const diagramMatch = body.match(/DIAGRAM:\s*([a-z-]+)\s*$/i);
+  const diagram = diagramMatch && (diagramIds() as string[]).includes(diagramMatch[1]) ? (diagramMatch[1] as DiagramId) : undefined;
+  body = body.replace(/DIAGRAM:\s*[a-z-]+\s*$/i, '').trim();
+  return { text: body, diagram };
+}
+
+export interface ReplyOptions {
+  // Called with the answer so far, each time more of it arrives.
+  onText?: (textSoFar: string) => void;
+  // Stops the answer early; the part written so far is kept.
+  signal?: AbortSignal;
+}
+
+export async function replyTo(
+  question: string,
+  step: Step,
+  topic: string,
+  history: ChatMessage[],
+  context?: JourneyContext,
+  options: ReplyOptions = {},
+): Promise<TutorReply> {
+  if (aiEnabled()) {
+    try {
+      return await chatReply(question, step, topic, history, context, options);
+    } catch (err) {
+      if (options.signal?.aborted) return { text: '' };
+      // Fall through to the decision model, then to the keyword search.
+    }
+  }
+  if (!decisionModelEnabled()) return offlineReply(question, step.lesson, step.title);
+  try {
+    return await nvidiaReply(question, step.lesson, step.title);
+  } catch {
+    const fallback = offlineReply(question, step.lesson, step.title);
+    return { ...fallback, text: `Nova could not be reached, so this answer comes from a keyword search.\n\n${fallback.text}` };
+  }
+}
+
+// The chat model writes the answer as it streams in, re-reading the conversation and its notes about the student.
+async function chatReply(
+  question: string,
+  step: Step,
+  topic: string,
+  history: ChatMessage[],
+  context: JourneyContext | undefined,
+  options: ReplyOptions,
+): Promise<TutorReply> {
+  const messages: LlmMessage[] = [...recentHistory(history), { role: 'user', content: question.slice(0, MESSAGE_CHARS) }];
+  const body = { system: buildSystemPrompt(topic, step, history, context).slice(0, SYSTEM_CHARS), messages, maxTokens: ANSWER_TOKENS };
+  let soFar = '';
+  let raw: string;
+  try {
+    raw = await streamAiMessages(
+      body,
+      (piece) => {
+        soFar += piece;
+        options.onText?.(visibleText(soFar));
+      },
+      options.signal,
+    );
+  } catch (err) {
+    // A server without the streaming address (for example while a new version is still deploying)
+    // still answers the ordinary way.
+    if (!(err instanceof ApiError) || (err.status !== 404 && err.status !== 405)) throw err;
+    raw = await askTeacher(body.system, body.messages, body.maxTokens);
+  }
+  const reply = parseNovaReply(raw);
+  if (!reply.text && !options.signal?.aborted) throw new Error('Nova returned an empty answer.');
+  // Carry the notes forward; updateLearnerNotes replaces them once it has run.
+  return { ...reply, memory: latestMemory(history) };
+}
+
+// ---- NVIDIA mentor: the decision model picks the passage that best answers the question ----
+const NVIDIA_NOTE = 'Nova picked this answer from the lesson.';
+// Below this probability the model is unsure, so the reply says the lesson may not cover the question.
+const NVIDIA_MIN_PROBABILITY = 0.5;
+const MAX_PASSAGES = 30;
+const MAX_PASSAGE_CHARS = 1500;
+
+interface Passage {
+  q: string;
+  a: string;
+  diagram?: DiagramId;
+}
+
+function lessonPassages(lesson: Lesson): Passage[] {
+  const all: Passage[] = [
+    ...(lesson.faqs ?? []).map((f) => ({ q: f.q, a: f.a, diagram: f.diagram })),
+    ...lesson.sections.map((s) => ({ q: s.heading, a: s.body, diagram: lesson.diagram })),
+    { q: 'Key points', a: lesson.keyPoints.join(' ') },
+    { q: 'Worked example', a: lesson.example },
   ];
-  const raw = await askTeacher(buildSystemPrompt(topic, step), messages);
-  const match = raw.match(/DIAGRAM:\s*([a-z-]+)\s*$/i);
-  const diagram = match && (diagramIds() as string[]).includes(match[1]) ? (match[1] as DiagramId) : undefined;
-  const text = cleanMarkdown(raw.replace(/DIAGRAM:\s*[a-z-]+\s*$/i, '').trim());
-  return { text, diagram };
+  return all.filter((p) => p.a.trim());
+}
+
+async function nvidiaReply(question: string, lesson: Lesson, stepTitle: string): Promise<TutorReply> {
+  const candidates = lessonPassages(lesson).slice(0, MAX_PASSAGES);
+  const passages = Object.fromEntries(candidates.map((c, i) => [`p${i + 1}`, `${c.q}: ${c.a}`.slice(0, MAX_PASSAGE_CHARS)]));
+  const { choice, probability } = await api.aiMentor({ question, lessonTitle: stepTitle, passages });
+  const topics = lesson.sections.map((s) => s.heading).join('; ');
+
+  // The backend always offers a "none" option, chosen when no passage answers the question.
+  if (choice === 'none') {
+    return { text: `${NVIDIA_NOTE}\n\nThis lesson does not cover that question. The ideas covered here are: ${topics}. Try asking about one of them, or check the other lessons in this journey.` };
+  }
+
+  const picked = candidates[Number(choice.slice(1)) - 1];
+  if (!picked) throw new Error('The mentor chose a passage that does not exist.');
+  const wantsVisual = /\b(show|diagram|picture|image|visual|draw|see|illustrate)\b/i.test(question);
+
+  if (probability < NVIDIA_MIN_PROBABILITY) {
+    return {
+      text: `${NVIDIA_NOTE}\n\nThis lesson may not answer that directly. The closest part is below. The ideas covered here are: ${topics}.\n\n${picked.q}\n${picked.a}`,
+      diagram: wantsVisual ? lesson.diagram : undefined,
+    };
+  }
+  return { text: `${NVIDIA_NOTE}\n\n${picked.q}\n${picked.a}`, diagram: picked.diagram ?? (wantsVisual ? lesson.diagram : undefined) };
 }
 
 // ---- Offline fallback: keyword search over this step's material ----
@@ -81,12 +303,7 @@ function offlineReply(question: string, lesson: Lesson, stepTitle: string): Tuto
   const wantsVisual = /\b(show|diagram|picture|image|visual|draw|see|illustrate)\b/i.test(question);
   const confused = /\b(confus\w*|understand\w*|unclear|explain again|slowly|lost)\b/i.test(question);
 
-  const candidates: { q: string; a: string; diagram?: DiagramId }[] = [
-    ...(lesson.faqs ?? []).map((f) => ({ q: f.q, a: f.a, diagram: f.diagram })),
-    ...lesson.sections.map((s) => ({ q: s.heading, a: s.body, diagram: lesson.diagram })),
-    { q: 'Key points', a: lesson.keyPoints.join(' ') },
-    { q: 'Worked example', a: lesson.example },
-  ];
+  const candidates = lessonPassages(lesson);
 
   const scored = candidates
     .map((c) => {

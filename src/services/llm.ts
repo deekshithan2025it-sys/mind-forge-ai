@@ -1,27 +1,35 @@
-// AI calls go through the FastAPI backend, which holds the API key on the server.
-// The browser never sees the key. llmEnabled is set after sign-in from the backend's answer.
+// AI calls go through the FastAPI backend, which holds the API keys on the server.
+// The browser never sees a key. The flags below are set after sign-in from the backend's /ai/status answer.
 import { api } from './api';
 
-// Live binding: screens read the current value each time they render.
-export let llmEnabled = false;
-
-export function setLlmEnabled(enabled: boolean): void {
-  llmEnabled = enabled;
+export interface AiFlags {
+  // A chat model is available (Anthropic, or the NVIDIA-hosted chat model).
+  enabled: boolean;
+  // The NVIDIA decision model is available (interview scoring, and a fallback for marking and the mentor).
+  decisionEnabled: boolean;
+  // The chat model can read screenshots (Anthropic only).
+  visionEnabled: boolean;
 }
 
-// The NVIDIA decision model marks text and code submissions. Screenshots still need the Anthropic model.
-let decisionEnabled = false;
+// Kept on globalThis so a development hot reload of this file does not reset the flags to off.
+const store = globalThis as typeof globalThis & { __mindforgeAi?: AiFlags };
+const flags = (): AiFlags => (store.__mindforgeAi ??= { enabled: false, decisionEnabled: false, visionEnabled: false });
 
-export function setDecisionEnabled(enabled: boolean): void {
-  decisionEnabled = enabled;
+export function setAiFlags(next: AiFlags): void {
+  store.__mindforgeAi = { ...next };
+}
+
+export function aiEnabled(): boolean {
+  return flags().enabled;
+}
+
+export function decisionModelEnabled(): boolean {
+  return flags().decisionEnabled;
 }
 
 export function markingAvailable(format: 'code' | 'text' | 'screenshot'): boolean {
-  return llmEnabled || (decisionEnabled && format !== 'screenshot');
-}
-
-export function decisionMarkingEnabled(): boolean {
-  return decisionEnabled;
+  const f = flags();
+  return format === 'screenshot' ? f.visionEnabled : f.enabled || f.decisionEnabled;
 }
 
 export type ContentBlock =

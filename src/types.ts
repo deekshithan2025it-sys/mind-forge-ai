@@ -9,6 +9,8 @@ export interface ChatMessage {
   role: 'user' | 'ai';
   text: string;
   diagram?: DiagramId;
+  // Nova's private notes about the learner after this reply. Not shown; fed back into the next reply.
+  memory?: string;
 }
 
 export interface Mcq {

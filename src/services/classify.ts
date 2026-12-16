@@ -1,4 +1,4 @@
-import { askTeacher, llmEnabled } from './llm';
+import { aiEnabled, askTeacher } from './llm';
 import { classifierList, subjectTracks, tpl } from './content';
 import type { TaskFormat } from '../types';
 
@@ -87,7 +87,7 @@ export async function classifyTopic(topic: string): Promise<Classification> {
   const cached = cache.get(key);
   if (cached) return cached;
   let result = classifyOffline(topic);
-  if (llmEnabled) {
+  if (aiEnabled()) {
     try {
       result = await classifyWithAI(topic.trim());
     } catch {
