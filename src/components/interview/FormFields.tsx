@@ -23,10 +23,10 @@ export function SelectField<T extends string>({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-fg">{label}</label>
+      <label htmlFor={id} className="field-label">{label}</label>
       <select
         id={id}
-        className="input cursor-pointer [&>option]:bg-surface [&>option]:text-fg"
+        className="input"
         value={value}
         onChange={(e) => onChange(e.target.value as T)}
       >
@@ -65,7 +65,7 @@ export function TextField({
   const errorId = `${id}-error`;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium text-fg">{label}</label>
+      <label htmlFor={id} className="field-label">{label}</label>
       <input
         id={id}
         type={type}

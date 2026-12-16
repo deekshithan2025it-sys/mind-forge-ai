@@ -13,10 +13,10 @@ export function ScoreBar({ label, score, max = 10 }: { label: string; score: num
     <div className="space-y-1">
       <div className="flex justify-between text-sm">
         <span className="text-fg-muted">{label}</span>
-        <span className="font-semibold text-fg">{score}/{max}</span>
+        <span className="font-mono text-xs font-semibold text-fg">{score}/{max}</span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-        <div className="h-full bg-gradient-to-r from-accent to-accent-strong transition-all duration-500" style={{ width: `${pct}%` }} />
+      <div className="track !h-1.5">
+        <div className="track-fill" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

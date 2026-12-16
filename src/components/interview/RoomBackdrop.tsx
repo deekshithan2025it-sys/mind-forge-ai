@@ -27,8 +27,6 @@ export function RoomBackdrop() {
         <circle cx="620" cy="60" r="3" fill="currentColor" />
       </svg>
 
-      <div className="absolute -left-16 -top-10 h-56 w-56 rounded-full bg-accent/20 blur-3xl" />
-      <div className="absolute -bottom-12 -right-10 h-56 w-56 rounded-full bg-accent-strong/20 blur-3xl" />
 
       <Cpu size={22} className="float-anim absolute left-[6%] top-[14%] text-accent/70" />
       <Code2 size={22} className="float-anim absolute right-[8%] top-[16%] text-accent/70" style={{ animationDelay: '1.5s' }} />
@@ -38,7 +36,7 @@ export function RoomBackdrop() {
       <Terminal size={18} className="float-anim absolute right-[30%] top-[10%] hidden text-fg-subtle md:block" style={{ animationDelay: '0.4s' }} />
       <Mic size={18} className="float-anim absolute bottom-[8%] left-[44%] hidden text-accent/60 md:block" style={{ animationDelay: '1.9s' }} />
 
-      <span className="absolute left-[4%] top-[46%] hidden font-mono text-[11px] text-accent/60 sm:block">{'const answer = await listen();'}</span>
+      <span className="absolute bottom-[6%] right-[4%] hidden font-mono text-[11px] text-accent/50 2xl:block">{'const answer = await listen();'}</span>
 
       {PARTICLES.map((p, i) => (
         <span

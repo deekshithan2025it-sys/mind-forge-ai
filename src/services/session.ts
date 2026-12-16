@@ -1,5 +1,5 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteQuestion, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
-import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
+import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setPreferences, setState } from '../store';
 import { refreshAiFlags } from './llm';
 import { setQuestionBank } from './interview/questionBank';
 import { setContent } from './content';
@@ -48,6 +48,14 @@ export async function loadRemoteData(): Promise<void> {
     reminders: reminders.map((r) => fromRemoteReminder(r, email)),
     interviews: interviews.map((i) => fromRemoteInterview(i, email)),
   }));
+
+  // The redesign is light-first. Accounts saved under the old dark default move to light once;
+  // after that the choice in Settings is respected.
+  const flag = `mf-light-first:${email}`;
+  if (!localStorage.getItem(flag)) {
+    localStorage.setItem(flag, '1');
+    if (display.theme !== 'light') setPreferences({ theme: 'light' });
+  }
 }
 
 // Asks again after 5, 20 and 60 seconds, so one failed check does not switch AI off for the whole visit.

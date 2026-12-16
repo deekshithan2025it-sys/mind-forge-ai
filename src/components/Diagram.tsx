@@ -73,8 +73,8 @@ export function Diagram({ id }: { id: DiagramId }) {
   const d = diagramFor(id);
   if (!d) return null;
   return (
-    <figure className="rounded-xl border border-line bg-canvas p-4">
-      <figcaption className="mb-3 text-sm font-medium text-fg">{d.title}</figcaption>
+    <figure className="rounded-2xl border border-line/70 bg-canvas/60 p-5">
+      <figcaption className="mb-3 text-xs font-bold uppercase tracking-wider text-fg-subtle">{d.title}</figcaption>
       {d.kind === 'flow' && <FlowSvg id={id} steps={d.steps} />}
       {d.kind === 'nested' && <NestedSvg labels={d.labels} />}
       {d.kind === 'matrix' && <MatrixSvg rows={d.rows} cols={d.cols} cells={d.cells} names={d.names} />}

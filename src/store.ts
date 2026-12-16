@@ -10,9 +10,9 @@ import { pushJourneyChanges, pushPreferences, scheduleInterviewSave } from './se
 const KEY = 'mindforge-ai-v3';
 
 export const DEFAULT_SETTINGS: Settings = { language: 'English', fontSize: 16, fontFamily: 'default' };
-export const DEFAULT_PREFERENCES: UserPreferences = { theme: 'dark', readAloud: true, voiceSearch: true, largeText: false, readAloudAccent: 'en-US', interviewVoice: true };
+export const DEFAULT_PREFERENCES: UserPreferences = { theme: 'light', readAloud: true, voiceSearch: true, largeText: false, readAloudAccent: 'en-US', interviewVoice: true };
 export const FONT_FAMILY: Record<FontFamilyKey, string> = {
-  default: 'Inter, system-ui, -apple-system, Segoe UI, sans-serif',
+  default: 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif',
   serif: 'Georgia, "Times New Roman", serif',
   palatino: '"Palatino Linotype", Palatino, "Book Antiqua", serif',
   verdana: 'Verdana, Geneva, sans-serif',
@@ -44,6 +44,11 @@ function load(): AppState {
     const raw = localStorage.getItem(KEY);
     if (!raw) return EMPTY;
     const saved = JSON.parse(raw) as Partial<AppState>;
+    // The redesign is light-first: move saved settings to light once; the user can switch back in Settings.
+    if (!localStorage.getItem('mf-light-first') && saved.preferences) {
+      saved.preferences = { ...saved.preferences, theme: 'light' };
+    }
+    localStorage.setItem('mf-light-first', '1');
     return {
       ...EMPTY,
       ...saved,

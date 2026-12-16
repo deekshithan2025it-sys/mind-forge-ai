@@ -65,8 +65,8 @@ export function ActiveTime({ email, saved }: { email: string; saved: number }) {
   }, [email]);
 
   return (
-    <div className="px-3 text-xs text-fg-muted">
-      Active time <span className="font-medium text-fg">{formatDuration(seconds)}</span>
+    <div className="px-3 text-[11px] text-fg-subtle">
+      Active time <span className="font-semibold text-accent">{formatDuration(seconds)}</span>
     </div>
   );
 }

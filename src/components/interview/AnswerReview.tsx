@@ -7,7 +7,7 @@ import { IRRELEVANT_MESSAGE } from '../../services/interview';
 function Notes({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
     <div>
-      <h4 className="mb-1 text-sm font-medium text-fg">{title}</h4>
+      <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-fg-subtle">{title}</h4>
       {items.length === 0 ? (
         <p className="text-sm text-fg-subtle">{empty}</p>
       ) : (
@@ -35,14 +35,14 @@ export function AnswerReview({
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-accent">Question {number}</p>
-        <p className="font-medium text-fg">{question.text}</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ember">Question {number}</p>
+        <p className="font-display text-lg font-semibold text-fg">{question.text}</p>
       </div>
 
-      <div className="whitespace-pre-wrap rounded-xl bg-surface-2 p-3 text-sm text-fg-muted">
+      <div className="whitespace-pre-wrap rounded-2xl border-l-2 border-accent bg-surface-2/50 p-4 text-sm text-fg-muted">
         {answer.text.trim() || 'No answer was given.'}
       </div>
-      {answer.timedOut && <p className="text-xs text-warning">The time for this question ran out before you moved on.</p>}
+      {answer.timedOut && <p className="notice-warning !text-xs">The time for this question ran out before you moved on.</p>}
 
       {e?.irrelevant && (
         <p className="flex items-center gap-2 rounded-xl border border-danger/50 bg-danger/10 p-3 text-sm font-medium text-danger" role="alert">
@@ -64,8 +64,8 @@ export function AnswerReview({
           <Notes title="Strengths" items={e.strengths} empty="None identified." />
           <Notes title="Missing concepts" items={e.missingConcepts} empty="None identified." />
           <Notes title="Suggestions for improvement" items={e.suggestions} empty="None." />
-          <div className="rounded-xl bg-surface-2 p-3">
-            <h4 className="mb-1 text-sm font-medium text-fg">Example of a stronger answer</h4>
+          <div className="rounded-2xl border border-sky/30 bg-sky/[0.07] p-4">
+            <h4 className="mb-1 text-sm font-bold text-sky">Example of a stronger answer</h4>
             <p className="text-sm text-fg-muted">{e.strongerExample}</p>
             <p className="mt-2 text-xs text-fg-subtle">
               {evaluator === 'ai' ? 'Written by the AI for this question.' : 'Reference answer from the question bank.'}

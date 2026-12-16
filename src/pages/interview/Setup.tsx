@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, History, Mic } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Clock, History, Mic, PlayCircle, ShieldAlert, Sparkles } from 'lucide-react';
+import { PageHeader } from '../../components/ui';
+import { InterviewerAvatar } from '../../components/interview/InterviewerAvatar';
 import { askedQuestionIds, myInterviews, setState, useAppState } from '../../store';
 import {
   buildInterview,
@@ -106,156 +108,179 @@ export function InterviewSetup() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-accent">Practise before the real thing</p>
-          <h1 className="text-3xl font-bold tracking-tight text-fg">AI Mock Interview</h1>
-          <p className="mt-1 text-fg-muted">Choose the type of interview, the level and the role. You answer one question at a time, then review your answers.</p>
-        </div>
-        <Link to="/interview/history" className="btn-ghost"><History size={16} />Interview history</Link>
-      </header>
+      <PageHeader
+        eyebrow="Practise before the real thing"
+        icon={Mic}
+        title={<>AI Mock <span className="text-gradient">Interview</span></>}
+        description="Choose the type of interview, the level and the role. You answer one question at a time, then review your answers."
+        actions={<Link to="/interview/history" className="btn-secondary"><History size={16} />Interview history</Link>}
+      />
 
       {aiMarkingAvailable() ? (
-        <p className="rounded-xl border border-accent/40 p-3 text-sm text-fg-muted">
+        <p className="notice-accent">
           {MOCK_CONTENT_NOTE} Your answers are marked by AI, with scores, strengths, missing points and a stronger example answer for each question.
         </p>
       ) : (
-        <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">
+        <p className="notice-warning">
           {MOCK_CONTENT_NOTE} The AI is not available right now, so scores are labelled "{EVALUATION_LABEL}".
         </p>
       )}
 
       {inProgress && (
-        <section className="card flex flex-wrap items-center justify-between gap-4 border-accent/40">
-          <div>
-            <div className="font-semibold text-fg">You have an interview in progress</div>
-            <div className="text-sm text-fg-muted">
-              {categoryText(inProgress.config)} · {roleText(inProgress.config) ?? 'No job role'} · started {new Date(inProgress.startedAt).toLocaleString()}
+        <section className="relative flex flex-wrap items-center justify-between gap-4 overflow-hidden rounded-2xl border border-accent/40 bg-surface p-5 shadow-glow">
+          <div className="flex items-center gap-4">
+            <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-accent text-on-accent">
+              <span className="pulse-ring absolute inset-0 rounded-2xl border-2 border-accent" aria-hidden="true" />
+              <PlayCircle size={22} />
+            </span>
+            <div>
+              <div className="font-bold text-fg">You have an interview in progress</div>
+              <div className="text-sm text-fg-muted">
+                {categoryText(inProgress.config)} · {roleText(inProgress.config) ?? 'No job role'} · started {new Date(inProgress.startedAt).toLocaleString()}
+              </div>
             </div>
           </div>
-          <Link to="/interview/session" className="btn">Continue interview</Link>
+          <Link to="/interview/session" className="btn">Continue interview<ArrowRight size={16} /></Link>
         </section>
       )}
 
-      <section className="card max-w-4xl space-y-6">
-        <div className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
-          <div className="space-y-3">
-            <SelectField<SetupForm['category']>
-              id="interview-type"
-              label="Interview type"
-              value={form.category}
-              options={CATEGORY_OPTIONS}
-              onChange={(v) => update('category', v)}
-            />
-            {form.category === 'other' && (
-              <TextField
-                id="interview-type-custom"
-                label="Enter your interview type"
-                value={form.customCategory}
-                onChange={(v) => update('customCategory', v)}
-                placeholder="For example: Sales, Teaching, Customer Support"
-                maxLength={MAX_TEXT_LENGTH}
-                error={showError('customCategory') ? errors.customCategory : undefined}
+      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
+        <section className="card space-y-6 !p-6 sm:!p-8">
+          <h2 className="section-title flex items-center gap-2"><Sparkles size={20} className="text-accent" />Build your interview</h2>
+          <div className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
+            <div className="space-y-3">
+              <SelectField<SetupForm['category']>
+                id="interview-type"
+                label="Interview type"
+                value={form.category}
+                options={CATEGORY_OPTIONS}
+                onChange={(v) => update('category', v)}
               />
-            )}
+              {form.category === 'other' && (
+                <TextField
+                  id="interview-type-custom"
+                  label="Enter your interview type"
+                  value={form.customCategory}
+                  onChange={(v) => update('customCategory', v)}
+                  placeholder="For example: Sales, Teaching, Customer Support"
+                  maxLength={MAX_TEXT_LENGTH}
+                  error={showError('customCategory') ? errors.customCategory : undefined}
+                />
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {roleVisible ? (
+                <>
+                  <SelectField<SetupForm['role']>
+                    id="job-role"
+                    label={roleOptional ? 'Job role (optional)' : 'Job role'}
+                    value={form.role}
+                    options={ROLE_OPTIONS}
+                    onChange={(v) => update('role', v)}
+                  />
+                  {form.role === 'other' && (
+                    <TextField
+                      id="job-role-custom"
+                      label={roleOptional ? 'Enter the job role (optional)' : 'Enter your job role'}
+                      value={form.customRole}
+                      onChange={(v) => update('customRole', v)}
+                      placeholder="For example: Cloud Engineer, QA Tester"
+                      maxLength={MAX_TEXT_LENGTH}
+                      error={showError('customRole') ? errors.customRole : undefined}
+                    />
+                  )}
+                </>
+              ) : (
+                <p className="rounded-2xl border border-dashed border-line p-4 text-sm text-fg-muted md:mt-6">
+                  A job role is not needed for a general interview.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <SelectField<SetupForm['difficulty']>
+                id="difficulty"
+                label="Difficulty level"
+                value={form.difficulty}
+                options={DIFFICULTY_OPTIONS}
+                onChange={(v) => update('difficulty', v)}
+              />
+              {form.difficulty === 'other' && (
+                <TextField
+                  id="difficulty-custom"
+                  label="Enter the difficulty level"
+                  value={form.customDifficulty}
+                  onChange={(v) => update('customDifficulty', v)}
+                  placeholder="For example: Easy, Medium, Senior"
+                  maxLength={MAX_TEXT_LENGTH}
+                  error={showError('customDifficulty') ? errors.customDifficulty : undefined}
+                />
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <SelectField<SetupForm['count']>
+                id="question-count"
+                label="Number of questions"
+                value={form.count}
+                options={COUNT_OPTIONS}
+                onChange={(v) => update('count', v)}
+              />
+              {form.count === 'other' && (
+                <TextField
+                  id="question-count-custom"
+                  type="number"
+                  label={`Enter the number of questions (1 to ${MAX_QUESTIONS})`}
+                  value={form.customCount}
+                  onChange={(v) => update('customCount', v)}
+                  min={1}
+                  max={MAX_QUESTIONS}
+                  placeholder={`1 to ${MAX_QUESTIONS}`}
+                  error={showError('customCount') ? errors.customCount : undefined}
+                />
+              )}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {roleVisible ? (
+          {result.ok && result.config.notes && result.config.notes.length > 0 && (
+            <div className="notice-warning flex-col !gap-1" role="status">
+              <div className="flex items-center gap-2 font-semibold"><AlertTriangle size={16} />Fallback questions will be used</div>
+              <ul className="list-disc space-y-1 pl-5">
+                {result.config.notes.map((n) => <li key={n}>{n}</li>)}
+              </ul>
+            </div>
+          )}
+
+          {error && <p className="notice-danger" role="alert">{error}</p>}
+          {attempted && !result.ok && <p className="notice-danger" role="alert">Please fix the highlighted fields before starting.</p>}
+        </section>
+
+        {/* Live preview of the interview */}
+        <aside className="relative overflow-hidden rounded-2xl border border-line/70 bg-surface-2 p-6 shadow-card lg:sticky lg:top-6 lg:self-start">
+          <div className="relative flex items-end gap-4">
+            <InterviewerAvatar className="h-36 w-28 shrink-0" />
+            <div className="pb-3">
+              <span className="chip-accent"><span className="h-1.5 w-1.5 rounded-full bg-accent" />Ready when you are</span>
+              <div className="mt-2 font-display text-xl font-semibold text-fg">Your interview</div>
+            </div>
+          </div>
+          <div className="relative mt-4 space-y-2 border-t border-line/60 pt-4 text-sm">
+            {result.ok ? (
               <>
-                <SelectField<SetupForm['role']>
-                  id="job-role"
-                  label={roleOptional ? 'Job role (optional)' : 'Job role'}
-                  value={form.role}
-                  options={ROLE_OPTIONS}
-                  onChange={(v) => update('role', v)}
-                />
-                {form.role === 'other' && (
-                  <TextField
-                    id="job-role-custom"
-                    label={roleOptional ? 'Enter the job role (optional)' : 'Enter your job role'}
-                    value={form.customRole}
-                    onChange={(v) => update('customRole', v)}
-                    placeholder="For example: Cloud Engineer, QA Tester"
-                    maxLength={MAX_TEXT_LENGTH}
-                    error={showError('customRole') ? errors.customRole : undefined}
-                  />
-                )}
+                <div className="flex justify-between gap-3"><span className="text-fg-subtle">Questions</span><span className="font-semibold text-fg">{result.config.count}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-fg-subtle">Type</span><span className="truncate text-right font-semibold text-fg">{categoryText(result.config)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-fg-subtle">Level</span><span className="truncate text-right font-semibold text-fg">{difficultyText(result.config)}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-fg-subtle">Role</span><span className="truncate text-right font-semibold text-fg">{roleText(result.config) ?? 'No job role'}</span></div>
               </>
             ) : (
-              <p className="rounded-xl border border-line p-3 text-sm text-fg-muted">
-                A job role is not needed for a general interview.
-              </p>
+              <p className="text-fg-subtle">Complete the fields to see your interview.</p>
             )}
           </div>
-
-          <div className="space-y-3">
-            <SelectField<SetupForm['difficulty']>
-              id="difficulty"
-              label="Difficulty level"
-              value={form.difficulty}
-              options={DIFFICULTY_OPTIONS}
-              onChange={(v) => update('difficulty', v)}
-            />
-            {form.difficulty === 'other' && (
-              <TextField
-                id="difficulty-custom"
-                label="Enter the difficulty level"
-                value={form.customDifficulty}
-                onChange={(v) => update('customDifficulty', v)}
-                placeholder="For example: Easy, Medium, Senior"
-                maxLength={MAX_TEXT_LENGTH}
-                error={showError('customDifficulty') ? errors.customDifficulty : undefined}
-              />
-            )}
-          </div>
-
-          <div className="space-y-3">
-            <SelectField<SetupForm['count']>
-              id="question-count"
-              label="Number of questions"
-              value={form.count}
-              options={COUNT_OPTIONS}
-              onChange={(v) => update('count', v)}
-            />
-            {form.count === 'other' && (
-              <TextField
-                id="question-count-custom"
-                type="number"
-                label={`Enter the number of questions (1 to ${MAX_QUESTIONS})`}
-                value={form.customCount}
-                onChange={(v) => update('customCount', v)}
-                min={1}
-                max={MAX_QUESTIONS}
-                placeholder={`1 to ${MAX_QUESTIONS}`}
-                error={showError('customCount') ? errors.customCount : undefined}
-              />
-            )}
-          </div>
-        </div>
-
-        {result.ok && (
-          <div className="space-y-3 rounded-xl border border-line p-4">
-            <div className="text-sm text-fg-muted">
-              <span className="font-medium text-fg">Your interview:</span> {result.config.count} questions · {categoryText(result.config)} · {difficultyText(result.config)} level · {roleText(result.config) ?? 'No job role'}
-            </div>
-            {result.config.notes && result.config.notes.length > 0 && (
-              <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-warning" role="status">
-                <div className="flex items-center gap-2 font-medium"><AlertTriangle size={16} />Fallback questions will be used</div>
-                <ul className="list-disc space-y-1 pl-5">
-                  {result.config.notes.map((n) => <li key={n}>{n}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        <p className="text-xs text-fg-subtle">You get two minutes per question. When time runs out, your answer is saved and the interview moves on.</p>
-
-        {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-        {attempted && !result.ok && <p className="text-sm text-danger" role="alert">Please fix the highlighted fields before starting.</p>}
-        <button className="btn" onClick={start}><Mic size={16} />Start Interview</button>
-      </section>
+          <p className="relative mt-4 flex items-start gap-2 text-xs text-fg-subtle"><Clock size={14} className="mt-0.5 shrink-0" />You get two minutes per question. When time runs out, your answer is saved and the interview moves on.</p>
+          <button className="btn-ember relative mt-5 w-full !py-3" onClick={start}><Mic size={16} />Start Interview</button>
+        </aside>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Loader2, Sparkles } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, Award, BookOpen, Check, Compass, Cpu, Loader2, Sparkles, Wand2 } from 'lucide-react';
 import { currentSession, setState } from '../store';
 import { ApiError } from '../services/api';
 import { createRemoteJourney } from '../services/sync';
@@ -8,12 +8,38 @@ import { classifyTopic, taskFormatFor, type Classification } from '../services/c
 import { generateJourney } from '../services/simulatedAI';
 import { generateJourneyAI } from '../services/aiCurriculum';
 import { aiEnabled } from '../services/llm';
+import { PageHeader } from '../components/ui';
 
 const BUCKET_TITLE = { skill: 'Practical skill', subject: 'Broad subject', object: 'Physical object (knowledge track)' };
+const BUCKET_ICON = { skill: Wand2, subject: Compass, object: Cpu };
+const LEVELS = [
+  { value: 'Beginner', hint: 'New to it' },
+  { value: 'Intermediate', hint: 'Know the basics' },
+  { value: 'Advanced', hint: 'Go deep' },
+];
+const EXAMPLES = ['Python', 'Artificial Intelligence', 'Photography', 'Laptop'];
+
+function Steps({ at }: { at: number }) {
+  const labels = ['Choose a topic', 'Shape your path', 'Forge the journey'];
+  return (
+    <ol className="flex items-center gap-2 text-xs font-semibold sm:gap-3">
+      {labels.map((l, i) => (
+        <li key={l} className="flex items-center gap-2 sm:gap-3">
+          <span className={`flex h-7 w-7 items-center justify-center rounded-full border text-[11px] transition ${i < at ? 'border-accent bg-accent text-on-accent' : i === at ? 'border-accent text-accent shadow-glow' : 'border-line text-fg-subtle'}`}>
+            {i < at ? <Check size={13} strokeWidth={3} /> : i + 1}
+          </span>
+          <span className={`hidden sm:inline ${i === at ? 'text-fg' : 'text-fg-subtle'}`}>{l}</span>
+          {i < labels.length - 1 && <span className={`h-px w-6 sm:w-10 ${i < at ? 'bg-accent' : 'bg-line'}`} />}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function CreateJourney() {
   const nav = useNavigate();
-  const [topic, setTopic] = useState('');
+  const [params] = useSearchParams();
+  const [topic, setTopic] = useState(params.get('topic') ?? '');
   const [description, setDescription] = useState('');
   const [difficulty, setDifficulty] = useState('Beginner');
   const [result, setResult] = useState<Classification | null>(null);
@@ -64,83 +90,163 @@ export function CreateJourney() {
     }
   }
 
+  const BucketIcon = result ? BUCKET_ICON[result.bucket] : Compass;
+  const errorBox = error && (
+    <p className="notice-danger page-enter" role="alert"><AlertCircle size={16} className="mt-0.5 shrink-0" />{error}</p>
+  );
+
   return (
-    <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-fg">Create Learning Journey</h1>
-        <p className="mt-1 text-fg-muted">Practical skills and tracks earn certificates. Physical objects are taught as knowledge tracks.</p>
-      </header>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="New learning journey"
+        icon={Sparkles}
+        title={<>What will you <span className="text-gradient">master</span> next?</>}
+        description="Practical skills and tracks earn certificates. Physical objects are taught as knowledge tracks."
+        actions={<Steps at={loading ? 2 : result ? 1 : 0} />}
+      />
 
       {!result && (
-        <form onSubmit={check} className="card max-w-2xl space-y-5">
-          <div>
-            <label className="mb-1 block text-sm text-fg-muted">Topic</label>
-            <input className="input" placeholder="e.g. Python, Artificial Intelligence, Laptop" value={topic} onChange={(e) => setTopic(e.target.value)} />
+        <form onSubmit={check} className="rise rise-1 relative overflow-hidden rounded-2xl border border-line/70 bg-surface/70 p-6 shadow-card sm:p-8">
+          <div className="relative max-w-2xl space-y-6">
+            <label htmlFor="topic" className="field-label">Topic</label>
+            <div className="group relative">
+              <BookOpen size={22} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-fg-subtle transition group-focus-within:text-accent" />
+              <input
+                id="topic"
+                autoFocus
+                className="input !rounded-2xl !py-5 !pl-14 font-display !text-xl sm:!text-2xl"
+                placeholder="e.g. Python, Artificial Intelligence, Laptop"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-fg-subtle">Try:</span>
+              {EXAMPLES.map((t) => (
+                <button key={t} type="button" onClick={() => setTopic(t)} className="chip transition hover:border-accent/50 hover:text-fg">{t}</button>
+              ))}
+            </div>
+            {errorBox}
+            <button type="submit" className="btn group !px-7 !py-3" disabled={checking}>
+              {checking ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+              {checking ? 'Checking topic...' : 'Check topic'}
+              {!checking && <ArrowRight size={16} className="transition group-hover:translate-x-1" />}
+            </button>
           </div>
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button type="submit" className="btn" disabled={checking}>
-            {checking ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {checking ? 'Checking topic...' : 'Check topic'}
-          </button>
         </form>
       )}
 
       {result && (
-        <div className="card max-w-2xl space-y-5">
-          <div>
-            <div className="text-xs uppercase tracking-wider text-accent">{BUCKET_TITLE[result.bucket]}</div>
-            <div className="mt-1 text-lg font-semibold text-fg">{topic.trim()}</div>
-            <p className="mt-2 text-sm text-fg-muted">{result.note}</p>
-          </div>
-
-          {result.bucket === 'skill' && (
-            <div className="flex flex-wrap gap-3">
-              <button className="btn" disabled={loading} onClick={() => create(topic.trim(), true)}>
-              {loading ? progress || 'Creating journey...' : 'Start certified journey'}
-            </button>
-              <button className="btn-ghost" disabled={loading} onClick={() => create(topic.trim(), false)}>Start knowledge track (no certificate)</button>
-            </div>
-          )}
-
-          {result.bucket === 'subject' && (
-            <>
-              <div className="space-y-2">
-                <div className="text-sm text-fg-muted">Choose a practical track (each track earns its own certificate):</div>
-                {result.angles.map((a) => (
-                  <label key={a.title} className="flex cursor-pointer items-center gap-3 rounded-xl border border-line p-3 hover:bg-surface-2">
-                    <input type="radio" name="track" checked={choice === a.title} onChange={() => setChoice(a.title)} />
-                    <span className="text-sm text-fg">{a.title}</span>
-                  </label>
-                ))}
+        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <section className="card page-enter space-y-6 !p-6 sm:!p-8">
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-accent text-on-accent shadow-glow">
+                <BucketIcon size={24} />
+              </span>
+              <div className="min-w-0">
+                <div className="chip-accent">{BUCKET_TITLE[result.bucket]}</div>
+                <h2 className="display mt-2 text-3xl">{topic.trim()}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-fg-muted">{result.note}</p>
               </div>
-              <button className="btn" disabled={loading || !choice} onClick={() => create(choice, true)}>
-                {loading ? progress || 'Creating journey...' : 'Start certified track'}
+            </div>
+
+            {result.bucket === 'subject' && (
+              <fieldset className="space-y-3">
+                <legend className="field-label">Choose a practical track · each earns its own certificate</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {result.angles.map((a) => {
+                    const on = choice === a.title;
+                    return (
+                      <label key={a.title} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 transition ${on ? 'border-accent bg-accent/10 shadow-glow' : 'border-line hover:border-accent/40 hover:bg-surface-2/60'}`}>
+                        <input type="radio" name="track" className="sr-only" checked={on} onChange={() => setChoice(a.title)} />
+                        <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${on ? 'border-accent bg-accent' : 'border-line'}`}>
+                          {on && <Check size={11} strokeWidth={4} className="text-on-accent" />}
+                        </span>
+                        <span className="text-sm font-semibold text-fg">{a.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+
+            {errorBox}
+
+            {loading && (
+              <div className="panel page-enter flex items-center gap-4" role="status">
+                <span className="relative flex h-10 w-10 items-center justify-center">
+                  <span className="pulse-ring absolute inset-0 rounded-full bg-accent/40" />
+                  <Sparkles size={18} className="relative text-accent" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-fg">{progress || 'Forging your journey...'}</div>
+                  <div className="skeleton mt-2 h-1.5 w-full" />
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-3 border-t border-line/60 pt-6">
+              {result.bucket === 'skill' && (
+                <>
+                  <button className="btn !py-3" disabled={loading} onClick={() => create(topic.trim(), true)}>
+                    <Award size={16} />Start certified journey
+                  </button>
+                  <button className="btn-secondary !py-3" disabled={loading} onClick={() => create(topic.trim(), false)}>Knowledge track (no certificate)</button>
+                </>
+              )}
+              {result.bucket === 'subject' && (
+                <>
+                  <button className="btn !py-3" disabled={loading || !choice} onClick={() => create(choice, true)}>
+                    <Award size={16} />Start certified track
+                  </button>
+                  <button className="btn-secondary !py-3" disabled={loading || !choice} onClick={() => create(choice, false)}>Knowledge track (no certificate)</button>
+                </>
+              )}
+              {result.bucket === 'object' && (
+                <button className="btn !py-3" disabled={loading} onClick={() => create(topic.trim(), false)}>
+                  <BookOpen size={16} />Start knowledge track (no certificate)
+                </button>
+              )}
+              <button className="btn-ghost" disabled={loading} onClick={() => { setResult(null); setChoice(''); }}>
+                <ArrowLeft size={16} />Change topic
               </button>
-              <button className="btn-ghost" disabled={loading || !choice} onClick={() => create(choice, false)}>Start knowledge track (no certificate)</button>
-            </>
-          )}
+            </div>
+          </section>
 
-          {result.bucket === 'object' && (
-            <button className="btn-ghost" disabled={loading} onClick={() => create(topic.trim(), false)}>
-              {loading ? progress || 'Creating journey...' : 'Start knowledge track (no certificate)'}
-            </button>
-          )}
-
-          <div className="space-y-3 border-t border-line pt-4">
-            <label className="block text-sm text-fg-muted">Description (optional)</label>
-            <textarea className="input min-h-20" placeholder="What do you want to focus on?" value={description} onChange={(e) => setDescription(e.target.value)} />
-            <label className="block text-sm text-fg-muted">Difficulty</label>
-            <select className="input max-w-xs" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-              <option>Beginner</option>
-              <option>Intermediate</option>
-              <option>Advanced</option>
-            </select>
-            <p className="text-xs text-fg-subtle">
+          <aside className="card page-enter space-y-6 !p-6 sm:!p-8">
+            <div>
+              <span className="field-label">Difficulty</span>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Difficulty">
+                {LEVELS.map((l, i) => {
+                  const on = difficulty === l.value;
+                  return (
+                    <button
+                      key={l.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => setDifficulty(l.value)}
+                      className={`rounded-2xl border p-3 text-left transition ${on ? 'border-accent bg-accent/10 shadow-glow' : 'border-line hover:border-accent/40'}`}
+                    >
+                      <span className="flex gap-0.5" aria-hidden="true">
+                        {[0, 1, 2].map((k) => <span key={k} className={`h-3 w-1.5 rounded-full ${k <= i ? 'bg-accent' : 'bg-surface-2'}`} />)}
+                      </span>
+                      <span className="mt-2 block text-sm font-bold text-fg">{l.value}</span>
+                      <span className="block text-[11px] text-fg-subtle">{l.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <label htmlFor="desc" className="field-label">Focus (optional)</label>
+              <textarea id="desc" className="input min-h-28" placeholder="What do you want to focus on?" value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
+            <p className="notice-accent !text-xs">
+              <Sparkles size={14} className="mt-0.5 shrink-0" />
               {aiEnabled() ? 'The AI teacher writes the lessons and marks your tasks.' : 'AI is not set up on the server, so lessons use the built-in outline and tasks cannot be marked.'}
             </p>
-          </div>
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <button className="btn-ghost" onClick={() => { setResult(null); setChoice(''); }}>Change topic</button>
+          </aside>
         </div>
       )}
     </div>

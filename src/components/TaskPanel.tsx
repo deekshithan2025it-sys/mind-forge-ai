@@ -185,15 +185,15 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
   return (
     <div className="space-y-4">
       {!markable && (
-        <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">{MARKING_OFF_MESSAGE}</p>
+        <p className="notice-warning">{MARKING_OFF_MESSAGE}</p>
       )}
       {tasks.map((task, i) => {
         const s = at(i);
         return (
-          <div key={task.title} className="space-y-3 rounded-xl border border-line p-4">
+          <div key={task.title} className="space-y-3 rounded-xl border border-line bg-surface-2/40 p-5 transition focus-within:border-accent/50">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-fg">{i + 1}. {task.title}</span>
-              <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">
+              <span className="chip-accent">
                 {format === 'code' ? 'Write code' : format === 'screenshot' ? 'Upload screenshots or files' : 'Write steps or upload files'}
               </span>
             </div>
@@ -261,7 +261,7 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
           {busy || 'Submit tasks for AI marking'}
         </button>
         {editing && <button className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>}
-        {error && <span className="text-sm text-danger">{error}</span>}
+        {error && <span className="text-sm font-medium text-danger" role="alert">{error}</span>}
       </div>
     </div>
   );

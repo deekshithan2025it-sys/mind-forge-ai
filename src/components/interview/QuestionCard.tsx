@@ -3,14 +3,15 @@ import { CATEGORY_LABEL, DIFFICULTY_LABEL, ROLE_LABEL } from '../../services/int
 
 export function QuestionCard({ question, number, total }: { question: InterviewQuestion; number: number; total: number }) {
   return (
-    <div className="card space-y-3">
-      <div className="flex flex-wrap gap-2 text-xs">
-        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-accent">{CATEGORY_LABEL[question.category]}</span>
-        <span className="rounded-full bg-surface-2 px-2 py-0.5 text-fg-muted">{DIFFICULTY_LABEL[question.difficulty]}</span>
-        {question.role && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-fg-muted">{ROLE_LABEL[question.role]}</span>}
+    <div key={question.id} className="card page-enter relative space-y-4 overflow-hidden !p-6">
+      <span aria-hidden="true" className="pointer-events-none absolute right-5 top-2 font-display text-[6rem] font-semibold leading-none text-fg/[0.05]">{number}</span>
+      <div className="relative flex flex-wrap gap-2">
+        <span className="chip-accent">{CATEGORY_LABEL[question.category]}</span>
+        <span className="chip">{DIFFICULTY_LABEL[question.difficulty]}</span>
+        {question.role && <span className="chip">{ROLE_LABEL[question.role]}</span>}
       </div>
-      <p className="text-xs text-accent">Question {number} of {total}</p>
-      <h2 className="text-xl font-semibold leading-snug text-fg">{question.text}</h2>
+      <p className="relative text-[11px] font-bold uppercase tracking-[0.16em] text-accent">Question {number} of {total}</p>
+      <h2 className="relative font-display text-2xl font-semibold leading-snug text-fg">{question.text}</h2>
     </div>
   );
 }

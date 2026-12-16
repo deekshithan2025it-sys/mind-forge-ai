@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Mic, Search } from 'lucide-react';
+import { ArrowUpRight, History as HistoryIcon, Mic, Search, X } from 'lucide-react';
 import { myJourneys, useAppState } from '../store';
 import { listenOnce } from '../services/speech';
 import { journeyBadge, journeyMarks, journeyProgress } from '../services/completion';
+import { Bar, EmptyState, PageHeader, Ring } from '../components/ui';
 
 const LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+const LEVEL_TONE: Record<string, string> = { Beginner: 'bg-accent', Intermediate: 'bg-sky', Advanced: 'bg-ember' };
 
 export function HistoryPage() {
   const state = useAppState();
@@ -19,7 +21,8 @@ export function HistoryPage() {
   }, [params]);
 
   const q = query.trim().toLowerCase();
-  const journeys = myJourneys(state).filter((j) => `${j.topic} ${j.description} ${j.difficulty}`.toLowerCase().includes(q));
+  const all = myJourneys(state);
+  const journeys = all.filter((j) => `${j.topic} ${j.description} ${j.difficulty}`.toLowerCase().includes(q));
 
   function update(value: string) {
     setQuery(value);
@@ -39,52 +42,70 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-fg">History</h1>
-        <p className="mt-1 text-fg-muted">Your learning journeys by level, with completion and total marks for each.</p>
-      </header>
+      <PageHeader
+        eyebrow="Learning history"
+        icon={HistoryIcon}
+        title="History"
+        description="Your learning journeys by level, with completion and total marks for each."
+        actions={<span className="chip !px-4 !py-2 !text-sm">{all.length} {all.length === 1 ? 'journey' : 'journeys'}</span>}
+      />
 
-      <div className="card flex items-center gap-3 !p-3">
-        <Search size={16} className="text-fg-subtle" />
-        <input
-          className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-subtle"
-          placeholder="Search by topic, description or difficulty"
-          value={query}
-          onChange={(e) => update(e.target.value)}
-        />
-        {state.preferences.voiceSearch && (
-          <button type="button" onClick={voice} aria-label="Voice search" className="text-fg-muted hover:text-fg">
-            <Mic size={16} />
-          </button>
-        )}
+      <div className="rise rise-1 sticky top-16 z-30 lg:top-4">
+        <div className="group flex items-center gap-3 rounded-full border border-line/70 bg-surface/90 px-5 py-3 shadow-card backdrop-blur-xl transition focus-within:border-accent focus-within:ring-4 focus-within:ring-accent/15">
+          <Search size={18} className="text-fg-subtle group-focus-within:text-accent" />
+          <input
+            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg-subtle"
+            placeholder="Search by topic, description or difficulty"
+            aria-label="Search journeys"
+            value={query}
+            onChange={(e) => update(e.target.value)}
+          />
+          {query && (
+            <button type="button" onClick={() => update('')} aria-label="Clear search" className="text-fg-subtle hover:text-fg"><X size={16} /></button>
+          )}
+          {state.preferences.voiceSearch && (
+            <button type="button" onClick={voice} aria-label="Voice search" className={`flex h-9 w-9 items-center justify-center rounded-full transition ${status === 'Listening...' ? 'bg-accent text-on-accent' : 'bg-surface-2 text-fg-muted hover:text-fg'}`}>
+              <Mic size={16} />
+            </button>
+          )}
+        </div>
+        {status && <p className="mt-2 px-5 text-sm text-accent" role="status">{status}</p>}
       </div>
-      {status && <p className="text-sm text-accent">{status}</p>}
 
       {LEVELS.map((level) => {
         const list = journeys.filter((j) => j.difficulty === level);
         return (
-          <section key={level} className="space-y-3">
-            <h2 className="text-lg font-semibold text-accent">{level}</h2>
+          <section key={level} className="space-y-4">
+            <div className="flex items-center gap-3">
+              <span className={`h-2.5 w-2.5 rounded-full ${LEVEL_TONE[level]}`} />
+              <h2 className="section-title">{level}</h2>
+              <span className="text-sm text-fg-subtle">{list.length}</span>
+              <span className="hairline flex-1" />
+            </div>
             {list.length === 0 ? (
-              <div className="card text-sm text-fg-subtle">No {level.toLowerCase()} journeys yet.</div>
+              <p className="rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-fg-subtle">No {level.toLowerCase()} journeys{q ? ' match your search' : ' yet'}.</p>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {list.map((j) => {
                   const progress = journeyProgress(j);
                   const marks = journeyMarks(j);
                   return (
-                    <Link key={j.id} to={`/journeys/${j.id}`} className="card transition hover:border-accent/50">
-                      <div className="font-semibold text-fg">{j.topic}</div>
-                      <span className="mt-1 inline-block rounded-full bg-surface-2 px-2 py-0.5 text-[10px] text-fg-muted">{journeyBadge(j)}</span>
-                      {j.description && <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{j.description}</p>}
-                      <div className="mt-4 flex justify-between text-xs text-fg-muted">
-                        <span>Completion: <span className="font-semibold text-fg">{progress.pct}%</span> ({progress.done} of {progress.count} steps)</span>
-                      </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-                        <div className="h-full bg-gradient-to-r from-accent to-accent-strong" style={{ width: `${progress.pct}%` }} />
-                      </div>
-                      <div className="mt-3 text-xs text-fg-muted">
-                        Total marks: <span className="font-semibold text-fg">{marks.total} / {marks.max}</span> ({marks.pct}%)
+                    <Link key={j.id} to={`/journeys/${j.id}`} className="card card-interactive group flex gap-5 !p-5">
+                      <Ring pct={progress.pct} size={72} stroke={7}>
+                        <span className="text-sm font-bold text-fg">{progress.pct}%</span>
+                      </Ring>
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="truncate font-display text-lg font-semibold text-fg">{j.topic}</div>
+                          <ArrowUpRight size={18} className="shrink-0 text-fg-subtle transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent" />
+                        </div>
+                        <span className="chip !py-0.5 !text-[10px]">{journeyBadge(j)}</span>
+                        {j.description && <p className="line-clamp-2 text-xs text-fg-muted">{j.description}</p>}
+                        <div className="flex justify-between text-xs text-fg-subtle">
+                          <span>{progress.done} of {progress.count} steps</span>
+                          <span>Total marks <span className="font-semibold text-fg">{marks.total} / {marks.max}</span> ({marks.pct}%)</span>
+                        </div>
+                        <Bar value={marks.total} max={marks.max} className="!h-1.5" />
                       </div>
                     </Link>
                   );
@@ -94,6 +115,8 @@ export function HistoryPage() {
           </section>
         );
       })}
+
+      {all.length === 0 && <EmptyState icon={HistoryIcon} title="No journeys yet" text="Your journeys will be listed here once you start one." action={<Link className="btn" to="/create">Start a journey</Link>} />}
     </div>
   );
 }
