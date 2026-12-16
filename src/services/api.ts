@@ -426,6 +426,9 @@ export const api = {
   listContent: () => request<ContentPayload>('GET', '/content'),
 
   aiStatus: () => request<{ enabled: boolean; decisionEnabled: boolean; visionEnabled?: boolean }>('GET', '/ai/status'),
+  // Reads an uploaded PDF, Word or text file on the server and returns its text and pictures.
+  extractDocument: (body: { name: string; data: string }) =>
+    request<{ name: string; text: string; images: string[]; pages: number; truncated: boolean }>('POST', '/files/extract', body),
   aiMentor: (body: { question: string; lessonTitle: string; passages: Record<string, string> }) =>
     request<{ choice: string; probability: number }>('POST', '/ai/mentor', body),
   aiGrade: (body: { taskTitle: string; criteria: string[]; submission: string; format: 'text' | 'code'; runOutput?: string }) =>

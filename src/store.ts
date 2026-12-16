@@ -59,9 +59,23 @@ function load(): AppState {
 let state: AppState = load();
 const listeners = new Set<() => void>();
 
+// The browser copy is a cache: the server keeps everything. Uploaded task evidence (pictures and
+// documents) can be large, so if the full copy does not fit in local storage it is saved without it.
+function saveLocally(s: AppState): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(s, (key, value) => (key === 'taskNotes' || key === 'finalTaskNotes' ? [] : value)));
+    } catch {
+      // Storage is full or blocked; the app keeps working from memory and the server.
+    }
+  }
+}
+
 export function setState(update: (s: AppState) => AppState) {
   state = update(state);
-  localStorage.setItem(KEY, JSON.stringify(state));
+  saveLocally(state);
   listeners.forEach((l) => l());
 }
 
