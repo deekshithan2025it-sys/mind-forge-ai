@@ -1,3 +1,4 @@
+import { InterviewCoach } from '../../components/interview/InterviewCoach';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Clock, History, Mic, PlayCircle, ShieldAlert, Sparkles } from 'lucide-react';
@@ -281,6 +282,12 @@ export function InterviewSetup() {
           <button className="btn-ember relative mt-5 w-full !py-3" onClick={start}><Mic size={16} />Start Interview</button>
         </aside>
       </div>
+
+      <InterviewCoach
+        chatKey="interview-coach"
+        context={result.ok ? `The learner is setting up a practice interview: ${categoryText(result.config)}, level ${difficultyText(result.config)}${roleText(result.config) ? `, role ${roleText(result.config)}` : ''}, ${result.config.count} questions.` : undefined}
+        suggestions={['How do I answer "Tell me about yourself"?', 'Ask me a practice question', 'What do interviewers look for in technical answers?']}
+      />
     </div>
   );
 }

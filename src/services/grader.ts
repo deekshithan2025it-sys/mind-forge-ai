@@ -1,3 +1,4 @@
+import { currentLanguage } from './language';
 import { api } from './api';
 import { aiEnabled, askTeacher, decisionModelEnabled, markingAvailable, type ContentBlock } from './llm';
 import { decodeSubmission, hasEvidence, submissionImages, type TaskSubmission } from './submission';
@@ -109,9 +110,16 @@ async function gradeWithChat(task: LessonTask, s: TaskSubmission, format: TaskFo
   parts.push(
     'Respond with JSON only: {"score": integer from 0 to 10, "criteria": [true or false for each criterion, in order], "feedback": "two or three sentences of specific feedback that mention what the evidence shows"}',
   );
+  // The evidence may be in any language; the feedback is written in the learner's language.
+  const language = currentLanguage();
+  parts.push(
+    language === 'English'
+      ? 'The submission may be written in any language; judge what it says, not the language.'
+      : `The submission may be written in any language; judge what it says, not the language. Write the "feedback" value in ${language}, in its own script, keeping technical terms and code as they are. Keep the JSON keys in English.`,
+  );
   blocks.push({ type: 'text', text: parts.join('\n\n') });
 
-  const raw = await askTeacher(SYSTEM, [{ role: 'user', content: blocks }], 700);
+  const raw = await askTeacher(SYSTEM, [{ role: 'user', content: blocks }], language === 'English' ? 700 : 1400);
   const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as { score: unknown; criteria: unknown; feedback: unknown };
   const score = Math.max(0, Math.min(10, Math.round(Number(parsed.score)) || 0));
   const flags: unknown[] = Array.isArray(parsed.criteria) ? parsed.criteria : [];

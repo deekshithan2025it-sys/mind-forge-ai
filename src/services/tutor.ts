@@ -1,8 +1,9 @@
 import { diagramFor, diagramIds } from './diagrams';
 import { api, ApiError, streamAiMessages } from './api';
 import { aiEnabled, aiFlagsAllOff, askTeacher, decisionModelEnabled, refreshAiFlags, type LlmMessage } from './llm';
-import type { ChatMessage, DiagramId, Lesson, Step } from '../types';
-import { currentTranslationLanguage } from './translator';
+import type { ChatMessage, DiagramId, Lesson, SourceRef, Step } from '../types';
+import { replyLanguageRule } from './language';
+import { citedSources, retrievalQuery, retrieveSources, sourcesBlock, stripUnknownCitations, type Source } from './rag';
 
 // Nova, the AI assistant on each lesson. When a chat model is set up on the server (Anthropic, or
 // the NVIDIA-hosted chat model), it answers like a full AI assistant, streaming the answer and
@@ -14,12 +15,16 @@ export interface TutorReply {
   diagram?: DiagramId;
   // Nova's updated private notes about the learner, stored with the reply.
   memory?: string;
+  // The course passages the answer cited.
+  sources?: SourceRef[];
 }
 
 // Where the student is in their journey, so Nova can use what it noted in other lessons.
 export interface JourneyContext {
   steps: Step[];
   index: number;
+  // Lets Nova search this journey's other lessons (RAG).
+  journeyId?: string;
 }
 
 const OFFLINE_NOTE =
@@ -68,15 +73,15 @@ function progressNote(step: Step): string {
   return parts.length ? `${parts.join(', ')}${feedback ? `. Task feedback: ${feedback}` : ''}` : 'no quiz or task attempted yet';
 }
 
-function buildSystemPrompt(topic: string, step: Step, history: ChatMessage[], context?: JourneyContext): string {
+function buildSystemPrompt(topic: string, step: Step, history: ChatMessage[], context?: JourneyContext, sources: Source[] = []): string {
   const l = step.lesson;
   const sections = l.sections.map((s) => `### ${s.heading}\n${s.body}`).join('\n\n');
   const faqs = (l.faqs ?? []).map((f) => `Q: ${f.q}\nA: ${f.a}`).join('\n\n');
   const diagrams = diagramIds().map((id) => `- ${id}: ${diagramFor(id)?.title ?? id}`).join('\n');
   const notes = latestMemory(history);
   const elsewhere = otherLessonNotes(context);
-  const language = currentTranslationLanguage();
-  const languageRule = language === 'English' ? '' : `\n\nThe student has chosen ${language} as their language. Always reply in ${language}, written in its own script, even when the lesson or the question is in English. Keep code, commands and widely used technical terms (and the names MindForge AI and Nova) as they are, adding the ${language} meaning in brackets the first time when it helps. If the student explicitly asks for English, use English.`;
+  const language = replyLanguageRule();
+  const languageRule = language ? `\n\n${language}` : '';
   return `You are Nova, the AI assistant in MindForge AI, a learning platform. The student is learning "${topic}" and is currently on the lesson "${step.title}". Your name is simply Nova: never call yourself a professor or use any title. If asked who you are, say you are Nova, the AI assistant in MindForge AI.
 
 Be as capable and helpful as the best AI assistants:
@@ -117,6 +122,9 @@ ${faqs ? `\nCommon questions:\n${faqs}` : ''}
 
 If one of these diagrams would genuinely help, add a last line exactly like "DIAGRAM: <id>" after your answer. Otherwise add nothing:
 ${diagrams}
+
+Besides the lesson above, these passages were retrieved for this question from the student's journey, the course library and the MindForge AI guide.
+${sourcesBlock(sources)}
 
 Your notes are private: never mention them in your answer.`;
 }
@@ -195,12 +203,36 @@ export async function replyTo(
   // If no AI was found at sign-in, ask the server again before giving an offline answer.
   if (aiFlagsAllOff()) await refreshAiFlags();
   if (aiEnabled()) {
+    // Retrieval (RAG): the passages of this journey, the course library and the guide that best answer the question.
+    const sources = await retrieveSources(retrievalQuery(question, history), {
+      scopes: ['journey', 'course', 'help'],
+      journeyId: context?.journeyId,
+      step: step.number,
+      limit: 6,
+    });
+    const request = chatRequest(question, step, topic, history, context, sources);
+    const withSources = (reply: TutorReply): TutorReply => {
+      const text = stripUnknownCitations(reply.text, sources.length);
+      return { ...reply, text, sources: citedSources(text, sources), memory: latestMemory(history) };
+    };
     try {
-      return await chatReply(question, step, topic, history, context, options);
-    } catch (err) {
+      return withSources(await chatReply(request, options, sources.length));
+    } catch {
       if (options.signal?.aborted) return { text: '' };
-      // Fall through to the decision model, then to the keyword search.
     }
+    // One more try the ordinary way: the server tries every model again, including the backups.
+    try {
+      const reply = parseNovaReply(await askTeacher(...request));
+      if (reply.text) {
+        options.onText?.(stripUnknownCitations(reply.text, sources.length));
+        return withSources(reply);
+      }
+    } catch {
+      if (options.signal?.aborted) return { text: '' };
+    }
+    // The AI is set up but did not answer this time. Picking a lesson passage would not answer
+    // the question (for example a greeting), so say so plainly instead.
+    return { text: NOVA_BUSY };
   }
   if (!decisionModelEnabled()) return offlineReply(question, step.lesson, step.title);
   try {
@@ -211,17 +243,25 @@ export async function replyTo(
   }
 }
 
-// The chat model writes the answer as it streams in, re-reading the conversation and its notes about the student.
-async function chatReply(
+export const NOVA_BUSY = "Sorry, I couldn't answer just now because the AI service is busy. Please send your message again in a moment.";
+
+type ChatRequest = [system: string, messages: LlmMessage[], maxTokens: number];
+
+function chatRequest(
   question: string,
   step: Step,
   topic: string,
   history: ChatMessage[],
   context: JourneyContext | undefined,
-  options: ReplyOptions,
-): Promise<TutorReply> {
+  sources: Source[],
+): ChatRequest {
   const messages: LlmMessage[] = [...recentHistory(history), { role: 'user', content: question.slice(0, MESSAGE_CHARS) }];
-  const body = { system: buildSystemPrompt(topic, step, history, context).slice(0, SYSTEM_CHARS), messages, maxTokens: ANSWER_TOKENS };
+  return [buildSystemPrompt(topic, step, history, context, sources).slice(0, SYSTEM_CHARS), messages, ANSWER_TOKENS];
+}
+
+// The chat model writes the answer as it streams in, re-reading the conversation and its notes about the student.
+async function chatReply([system, messages, maxTokens]: ChatRequest, options: ReplyOptions, sourceCount: number): Promise<TutorReply> {
+  const body = { system, messages, maxTokens };
   let soFar = '';
   let raw: string;
   try {
@@ -229,7 +269,7 @@ async function chatReply(
       body,
       (piece) => {
         soFar += piece;
-        options.onText?.(visibleText(soFar));
+        options.onText?.(stripUnknownCitations(visibleText(soFar), sourceCount));
       },
       options.signal,
     );
@@ -241,8 +281,7 @@ async function chatReply(
   }
   const reply = parseNovaReply(raw);
   if (!reply.text && !options.signal?.aborted) throw new Error('Nova returned an empty answer.');
-  // Carry the notes forward; updateLearnerNotes replaces them once it has run.
-  return { ...reply, memory: latestMemory(history) };
+  return reply;
 }
 
 // ---- NVIDIA mentor: the decision model picks the passage that best answers the question ----

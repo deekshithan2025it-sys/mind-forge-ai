@@ -35,9 +35,10 @@ import { generateSummary } from '../services/simulatedAI';
 import { replyTo, updateLearnerNotes } from '../services/tutor';
 import { Markdown } from '../components/Markdown';
 import { CopyButton } from '../components/CopyButton';
+import { SourceList } from '../components/SourceList';
 import { marksOf } from '../services/marks';
 import { canResubmit, journeyBadge, journeyCertificateEligible, journeyMarks, journeyProgress } from '../services/completion';
-import { lessonSpeechText, speak, stopSpeaking } from '../services/speech';
+import { lessonSpeechText, speakText, stopReading } from '../services/speech';
 import { Diagram } from '../components/Diagram';
 import { TaskPanel } from '../components/TaskPanel';
 import { BackLink, Bar, EmptyState, Ring } from '../components/ui';
@@ -227,7 +228,7 @@ export function StepWorkspace() {
 
   // Stop read-aloud, and any answer being written, when leaving the page.
   useEffect(() => () => {
-    stopSpeaking();
+    stopReading();
     stopRef.current?.abort();
   }, []);
 
@@ -249,11 +250,11 @@ export function StepWorkspace() {
 
   function toggleReadAloud() {
     if (speaking) {
-      stopSpeaking();
+      stopReading();
       setSpeaking(false);
       return;
     }
-    setSpeaking(speak(lessonSpeechText(lessonForSpeech), () => setSpeaking(false), preferences.readAloudAccent));
+    setSpeaking(speakText(lessonSpeechText(lessonForSpeech), () => setSpeaking(false), preferences.readAloudAccent));
   }
   const j = journey;
   const total = j.steps.length;
@@ -285,13 +286,19 @@ export function StepWorkspace() {
     const controller = new AbortController();
     stopRef.current = controller;
     try {
-      const reply = await replyTo(text, current, j.topic, history, { steps: j.steps, index: idx }, {
+      const reply = await replyTo(text, current, j.topic, history, { steps: j.steps, index: idx, journeyId: j.id }, {
         onText: (soFar) => setStreaming(soFar),
         signal: controller.signal,
       });
       if (!reply.text.trim()) return; // Stopped before anything was written.
       // The server stores up to 20000 characters per message.
-      const answer: ChatMessage = { role: 'ai', text: reply.text.slice(0, 20000), diagram: reply.diagram, ...(reply.memory ? { memory: reply.memory } : {}) };
+      const answer: ChatMessage = {
+        role: 'ai',
+        text: reply.text.slice(0, 20000),
+        diagram: reply.diagram,
+        ...(reply.memory ? { memory: reply.memory } : {}),
+        ...(reply.sources?.length ? { sources: reply.sources } : {}),
+      };
       updateStep(j.id, idx, (st) => ({ ...st, chat: [...st.chat, answer] }));
       // In the background, Nova updates its notes on what this student understands and finds hard.
       const at = history.length + 1;
@@ -454,6 +461,7 @@ export function StepWorkspace() {
                 savedMarks={step.taskScore}
                 savedFeedback={step.taskFeedback}
                 maxMarks={10}
+                ai={{ journeyId: j.id, topic: j.topic, step: step.number, lessonTitle: step.title }}
                 canEdit={canResubmit(step.taskAttempts) && !j.closed}
                 format={j.taskFormat ?? 'text'}
                 runnable={/python/i.test(j.track ?? j.topic)}
@@ -486,6 +494,7 @@ export function StepWorkspace() {
                   <div key={i} className="page-enter group max-w-[92%] rounded-2xl rounded-bl-md border border-line/70 bg-surface px-4 py-3 text-fg-muted">
                     <div data-no-translate><Markdown text={m.text} /></div>
                     {m.diagram && <div className="mt-3"><Diagram id={m.diagram} /></div>}
+                    <SourceList sources={m.sources} />
                     <div className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <CopyButton text={m.text} />
                     </div>

@@ -1,3 +1,4 @@
+import { readAloudLang } from '../../services/speech';
 import { InterviewerStage } from '../../components/interview/InterviewerStage';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -9,7 +10,7 @@ import {
   INTERVIEWER_NAME,
   questionLine,
   reactionFor,
-  sayLine,
+  sayLineInLanguage,
   startListening,
   stopSpeaking,
   voiceSupport,
@@ -51,7 +52,8 @@ function SessionView({ record }: { record: InterviewRecord }) {
   const [voiceNote, setVoiceNote] = useState('');
   const support = voiceSupport();
   const voiceOn = preferences.interviewVoice;
-  const accent = preferences.readAloudAccent;
+  // The interviewer speaks and listens in the language chosen in Settings (an English accent for English).
+  const accent = readAloudLang(preferences.readAloudAccent);
 
   const total = record.questions.length;
   const index = Math.min(record.progress?.index ?? 0, total - 1);
@@ -76,7 +78,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
 
   function say(text: string, onEnd?: () => void) {
     addLine(text);
-    sayLine(text, accent, () => {
+    sayLineInLanguage(text, accent, () => {
       setSpeaking(false);
       onEnd?.();
     }, () => setSpeaking(true));
@@ -132,7 +134,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
     const line = questionLine(index + 1, question.text);
     addLine(line);
     if (!voiceOn || !support.speech) return;
-    sayLine(line, accent, () => {
+    sayLineInLanguage(line, accent, () => {
       setSpeaking(false);
       if (token === tokenRef.current && support.listening) startAnswer(index);
     }, () => setSpeaking(true));

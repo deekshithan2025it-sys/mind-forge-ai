@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { Award, Bookmark, History, LayoutDashboard, LogOut, Menu, Mic, Plus, Settings as SettingsIcon, User, X } from 'lucide-react';
+import { Award, Bookmark, History, LayoutDashboard, LogOut, Menu, MessageCircle, Mic, Plus, Settings as SettingsIcon, User, X } from 'lucide-react';
 import { LogoMark, Wordmark } from './components/Art';
 import { currentAccount, FONT_FAMILY, useAppState } from './store';
 import { hasToken } from './services/api';
@@ -23,6 +23,7 @@ import { InterviewSetup } from './pages/interview/Setup';
 import { InterviewSession } from './pages/interview/Session';
 import { InterviewReport } from './pages/interview/Report';
 import { InterviewHistory } from './pages/interview/History';
+import { Assistant } from './pages/Assistant';
 
 const NAV_GROUPS: { label: string; items: { to: string; label: string; icon: typeof Plus; end?: boolean }[] }[] = [
   {
@@ -30,6 +31,7 @@ const NAV_GROUPS: { label: string; items: { to: string; label: string; icon: typ
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
       { to: '/create', label: 'New Journey', icon: Plus },
+      { to: '/assistant', label: 'Ask Nova', icon: MessageCircle },
       { to: '/library', label: 'Library', icon: Bookmark },
       { to: '/certificates', label: 'Certificates', icon: Award },
     ],
@@ -225,6 +227,7 @@ export default function App() {
       <Route path="/register" element={<Auth mode="register" />} />
       <Route path="/" element={<Private><Dashboard /></Private>} />
       <Route path="/create" element={<Private><CreateJourney /></Private>} />
+      <Route path="/assistant" element={<Private><Assistant /></Private>} />
       <Route path="/history" element={<Private><HistoryPage /></Private>} />
       <Route path="/library" element={<Private><Library /></Private>} />
       <Route path="/certificates" element={<Private><Certificates /></Private>} />

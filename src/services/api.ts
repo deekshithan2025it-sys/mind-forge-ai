@@ -429,9 +429,12 @@ export const api = {
   // Reads an uploaded PDF, Word or text file on the server and returns its text and pictures.
   extractDocument: (body: { name: string; data: string }) =>
     request<{ name: string; text: string; images: string[]; pages: number; truncated: boolean }>('POST', '/files/extract', body),
+  // Finds the course passages that best answer a question (the retrieval step of RAG).
+  retrieve: (body: { query: string; scopes: string[]; journeyId?: string; step?: number; limit?: number }) =>
+    request<{ sources: import('./rag').Source[]; method: string }>('POST', '/ai/retrieve', body),
   // Translates interface texts into one of the supported languages (cached on the server).
   translate: (body: { language: string; texts: string[] }) =>
-    request<{ translations: string[] }>('POST', '/ai/translate', body),
+    request<{ translations: string[]; missing?: number[] }>('POST', '/ai/translate', body),
   aiMentor: (body: { question: string; lessonTitle: string; passages: Record<string, string> }) =>
     request<{ choice: string; probability: number }>('POST', '/ai/mentor', body),
   aiGrade: (body: { taskTitle: string; criteria: string[]; submission: string; format: 'text' | 'code'; runOutput?: string }) =>

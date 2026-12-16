@@ -5,6 +5,7 @@
 // so React can keep updating it and switching back to English restores it exactly.
 // Code, what the learner types, and anything marked data-no-translate are left as they are.
 import { api, hasToken } from './api';
+import { inLanguageScript } from './language';
 
 export const LANGUAGE_OPTIONS: { value: string; label: string; code: string }[] = [
   { value: 'English', label: 'English', code: 'en' },
@@ -19,7 +20,11 @@ const SKIP = 'script,style,noscript,pre,code,textarea,input,select option:not([v
 const ATTRIBUTES = ['placeholder', 'title', 'aria-label'];
 const HAS_LETTERS = /\p{L}/u;
 const MAX_TEXT = 5000;
-const BATCH = 150;
+const BATCH = 40;
+const MAX_IN_FLIGHT = 3;
+// A text the server could not translate is tried again a few times before it is left in English.
+const MAX_ATTEMPTS = 3;
+const RETRY_MS = 15_000;
 const CACHE_LIMIT = 5000;
 
 // For each translated text node: its English text, and the value this translator last put there.
@@ -36,16 +41,21 @@ let language = 'English';
 let cache = new Map<string, string>();
 const pending = new Set<string>();
 const requested = new Set<string>();
+const attempts = new Map<string, number>();
+let inFlight = 0;
 let observer: MutationObserver | null = null;
 let flushTimer: number | undefined;
 let passTimer: number | undefined;
 let pausedUntil = 0;
 const dirty = new Set<Node>();
 
-const cacheKey = (lang: string) => `mindforge-translations-${lang}`;
+// v2: earlier versions could keep English text as if it were the translation, so their caches are dropped.
+const cacheKey = (lang: string) => `mindforge-translations-v2-${lang}`;
+const oldCacheKey = (lang: string) => `mindforge-translations-${lang}`;
 
 function loadCache(lang: string): Map<string, string> {
   try {
+    localStorage.removeItem(oldCacheKey(lang));
     return new Map(Object.entries(JSON.parse(localStorage.getItem(cacheKey(lang)) ?? '{}') as Record<string, string>));
   } catch {
     return new Map();
@@ -75,7 +85,8 @@ function skipped(el: Element | null): boolean {
 // The translation of a text, keeping its leading and trailing spaces; undefined if not known yet.
 function lookup(source: string): string | undefined {
   const core = source.trim();
-  if (!translatable(core)) return source;
+  // Text already in the language's own script (a lesson written in Tamil, an AI answer) stays as it is.
+  if (!translatable(core) || inLanguageScript(core, language)) return source;
   const found = cache.get(core);
   if (found === undefined) {
     if (!requested.has(core)) pending.add(core);
@@ -188,16 +199,43 @@ function scheduleFlush(): void {
 // Sends the texts still waiting for a translation to the server, in batches.
 async function flush(): Promise<void> {
   if (language === 'English' || !hasToken() || Date.now() < pausedUntil || pending.size === 0) return;
+  // A few small requests at once: the first parts of a page appear quickly while the rest follow.
+  if (inFlight >= MAX_IN_FLIGHT) return;
   const lang = language;
   const batch = Array.from(pending).slice(0, BATCH);
   batch.forEach((t) => {
     pending.delete(t);
     requested.add(t);
   });
+  inFlight++;
+  if (pending.size) scheduleFlush();
   try {
-    const { translations } = await api.translate({ language: lang, texts: batch });
+    const { translations, missing = [] } = await api.translate({ language: lang, texts: batch });
     if (lang !== language) return;
-    batch.forEach((t, i) => cache.set(t, translations[i] ?? t));
+    // Texts the server could not translate this time are asked for again shortly, not kept in English.
+    const failed = new Set(missing);
+    const retry: string[] = [];
+    batch.forEach((t, i) => {
+      if (failed.has(i)) {
+        const tries = (attempts.get(t) ?? 0) + 1;
+        attempts.set(t, tries);
+        if (tries < MAX_ATTEMPTS) {
+          retry.push(t);
+          return;
+        }
+      }
+      cache.set(t, translations[i] ?? t);
+    });
+    if (retry.length) {
+      window.setTimeout(() => {
+        if (lang !== language) return;
+        retry.forEach((t) => {
+          requested.delete(t);
+          pending.add(t);
+        });
+        scheduleFlush();
+      }, RETRY_MS);
+    }
     saveCache();
     dirty.add(document.body);
     schedulePass();
@@ -210,6 +248,7 @@ async function flush(): Promise<void> {
     pausedUntil = Date.now() + 60_000;
     window.setTimeout(scheduleFlush, 60_000);
   } finally {
+    inFlight--;
     if (pending.size && Date.now() >= pausedUntil) scheduleFlush();
   }
 }
@@ -246,6 +285,7 @@ export function setTranslationLanguage(next: string): void {
   restoreEnglish();
   pending.clear();
   requested.clear();
+  attempts.clear();
   pausedUntil = 0;
   language = option.value;
   document.documentElement.lang = option.code;
@@ -265,4 +305,26 @@ export function setTranslationLanguage(next: string): void {
 
 export function currentTranslationLanguage(): string {
   return language;
+}
+
+// Translates texts into a language for use outside the page (for example reading aloud), using the
+// same caches as the page. Texts that cannot be translated right now come back unchanged.
+export async function translateTexts(texts: string[], target: string = language): Promise<string[]> {
+  if (target === 'English' || !hasToken()) return texts;
+  const local = target === language ? cache : loadCache(target);
+  const missing = Array.from(new Set(texts.map((t) => t.trim()).filter((t) => translatable(t) && !inLanguageScript(t, target) && !local.has(t))));
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const batch = missing.slice(i, i + BATCH);
+    try {
+      const { translations, missing = [] } = await api.translate({ language: target, texts: batch });
+      const failed = new Set(missing);
+      batch.forEach((t, k) => {
+        if (!failed.has(k)) local.set(t, translations[k] ?? t);
+      });
+    } catch {
+      break;
+    }
+  }
+  if (target === language) saveCache();
+  return texts.map((t) => local.get(t.trim()) ?? t);
 }

@@ -1,3 +1,4 @@
+import { translateTexts } from './translator';
 import { availableVoices, voiceFor } from './speech';
 import type { ReadAloudAccent } from '../types';
 
@@ -52,7 +53,7 @@ function afterVoicesLoad(run: () => void): void {
 
 // Adds a line to the speech queue. Unlike speech.speak(), it does not cancel lines already
 // queued, so a reaction is spoken before the next question.
-export function sayLine(text: string, lang: ReadAloudAccent, onEnd?: () => void, onStart?: () => void): void {
+export function sayLine(text: string, lang: string, onEnd?: () => void, onStart?: () => void): void {
   if (!('speechSynthesis' in window)) {
     onEnd?.();
     return;
@@ -139,7 +140,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 // Listens until stop() is called. Final phrases go to onFinal, and the phrase being
 // spoken goes to onInterim. Returns null when the browser cannot listen.
 export function startListening(opts: {
-  lang: ReadAloudAccent;
+  lang: string;
   onInterim: (text: string) => void;
   onFinal: (text: string) => void;
   onError: (message: string) => void;
@@ -196,4 +197,15 @@ export function startListening(opts: {
       }
     },
   };
+}
+
+// Speaks a line in the learner's language: it is translated first (from the translation cache when
+// possible). Lines are translated and queued in order, so a reaction is still spoken before the next question.
+let lineQueue: Promise<void> = Promise.resolve();
+
+export function sayLineInLanguage(text: string, lang: string, onEnd?: () => void, onStart?: () => void): void {
+  lineQueue = lineQueue
+    .then(() => translateTexts([text]))
+    .then(([spoken]) => sayLine(spoken, lang, onEnd, onStart))
+    .catch(() => sayLine(text, lang, onEnd, onStart));
 }

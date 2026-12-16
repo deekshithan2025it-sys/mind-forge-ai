@@ -1,4 +1,6 @@
 import type { Lesson } from '../types';
+import { currentLanguage, speechLangFor } from './language';
+import { translateTexts } from './translator';
 
 // Browser speech APIs. Availability depends on the browser (Chrome and Edge work best).
 interface RecognitionInstance {
@@ -21,7 +23,8 @@ export function listenOnce(onText: (text: string) => void, onError: (message: st
     return false;
   }
   const rec = new Ctor();
-  rec.lang = 'en-US';
+  // Listens in the language chosen in Settings.
+  rec.lang = speechLangFor();
   rec.continuous = false;
   rec.interimResults = false;
   rec.onresult = (e) => {
@@ -75,4 +78,58 @@ export function lessonSpeechText(lesson: Lesson): string {
     `Key points. ${lesson.keyPoints.join('. ')}`,
     `Takeaways. ${lesson.takeaways.join('. ')}`,
   ].join(' ');
+}
+
+// ---- Reading aloud in the learner's language ----
+
+// Splits text into pieces of a few sentences: browsers stop long utterances part way, and
+// pieces of this size translate well.
+export function speechPieces(text: string, size = 600): string[] {
+  const sentences = text.replace(/\s+/g, ' ').match(/[^.!?।]+[.!?।]*\s*/g) ?? [text];
+  const pieces: string[] = [];
+  let current = '';
+  for (const sentence of sentences) {
+    if (current && current.length + sentence.length > size) {
+      pieces.push(current.trim());
+      current = '';
+    }
+    current += sentence;
+  }
+  if (current.trim()) pieces.push(current.trim());
+  return pieces;
+}
+
+// The voice language for reading aloud: the Settings language, or the chosen English accent.
+export function readAloudLang(accent: string): string {
+  return currentLanguage() === 'English' ? accent : speechLangFor();
+}
+
+let readToken = 0;
+
+// Reads text aloud in the learner's language: translated first when it is in English (using the
+// translation cache), then spoken piece by piece with a voice for that language.
+// Returns false when the browser cannot speak.
+export function speakText(text: string, onEnd?: () => void, accent: string = 'en-US'): boolean {
+  if (!('speechSynthesis' in window)) return false;
+  window.speechSynthesis.cancel();
+  const token = ++readToken;
+  const lang = readAloudLang(accent);
+  void translateTexts(speechPieces(text)).then((pieces) => {
+    if (token !== readToken) return;
+    const voice = voiceFor(lang);
+    pieces.forEach((piece, i) => {
+      const utterance = new SpeechSynthesisUtterance(piece);
+      utterance.lang = lang;
+      if (voice) utterance.voice = voice;
+      if (i === pieces.length - 1) utterance.onend = () => onEnd?.();
+      window.speechSynthesis.speak(utterance);
+    });
+    if (pieces.length === 0) onEnd?.();
+  });
+  return true;
+}
+
+export function stopReading() {
+  readToken++;
+  stopSpeaking();
 }

@@ -5,12 +5,23 @@ export type DiagramId =
   | 'ai-nested' | 'rules' | 'ml-learning' | 'neural-layers' | 'data-split' | 'workflow'
   | 'spam-pipeline' | 'training-loop' | 'confusion-matrix' | 'chatbot-flow' | 'bias-groups' | 'project-pipeline';
 
+// A source an AI answer cited: a passage of a lesson, the course library, the interview bank or the app guide.
+export interface SourceRef {
+  n: number;
+  title: string;
+  kind: string;
+  journeyId?: string;
+  step?: number;
+}
+
 export interface ChatMessage {
   role: 'user' | 'ai';
   text: string;
   diagram?: DiagramId;
   // Nova's private notes about the learner after this reply. Not shown; fed back into the next reply.
   memory?: string;
+  // The sources this answer cited, shown under it.
+  sources?: SourceRef[];
 }
 
 export interface Mcq {
@@ -39,6 +50,8 @@ export interface Lesson {
   takeaways: string[];
   diagram?: DiagramId;
   faqs?: Faq[];
+  // The language the lesson was written in (English when missing).
+  language?: string;
 }
 
 export type TaskFormat = 'code' | 'screenshot' | 'text';

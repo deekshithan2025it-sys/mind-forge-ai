@@ -3,6 +3,25 @@ import { ScoreBar } from './ScoreBar';
 import { AlertTriangle } from 'lucide-react';
 import { EvaluationBadge } from './MockBadge';
 import { IRRELEVANT_MESSAGE } from '../../services/interview';
+import { AskAi } from '../AskAi';
+
+const FEEDBACK_SYSTEM = `You are Nova, the interview coach in MindForge AI. The learner finished a practice interview and asks you to explain the feedback on one answer. Explain what the scores mean for this answer, what an interviewer would have wanted to hear and why, which missing points matter most, and how to restructure the answer (for example with a clear opening, a concrete example and a short summary). Use the retrieved question-bank sources. Be specific, fair and encouraging. Under 250 words, in Markdown.`;
+
+const FOLLOW_UP_SYSTEM = `You are Nova, acting as the interviewer in a MindForge AI practice interview. Based on the candidate's answer, ask the follow-up questions a real interviewer would ask next: two probing questions that dig into a weak or vague point, or test depth on what they said. For each, add one line on what a strong answer should cover. Do not answer the questions. Under 180 words, in Markdown.`;
+
+function interviewContext(question: InterviewQuestion, answer: InterviewAnswer): string {
+  const e = answer.evaluation;
+  return `Interview question (${question.category}, ${question.difficulty}): ${question.text}
+Reference answer from the question bank: ${question.modelAnswer}
+Candidate's answer: ${answer.text.trim().slice(0, 4000) || '(no answer)'}${answer.timedOut ? '\n(The candidate ran out of time.)' : ''}${
+    e
+      ? `\nScores out of 10: relevance ${e.relevance}, accuracy ${e.accuracy ?? 'n/a'}, completeness ${e.completeness}, clarity ${e.clarity}, overall ${e.overall}.${e.irrelevant ? ' The answer was judged irrelevant.' : ''}
+Strengths: ${e.strengths.join('; ') || 'none'}
+Missing concepts: ${e.missingConcepts.join('; ') || 'none'}
+Suggestions: ${e.suggestions.join('; ') || 'none'}`
+      : ''
+  }`;
+}
 
 function Notes({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
@@ -70,6 +89,25 @@ export function AnswerReview({
             <p className="mt-2 text-xs text-fg-subtle">
               {evaluator === 'ai' ? 'Written by the AI for this question.' : 'Reference answer from the question bank.'}
             </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <AskAi
+              className="w-full"
+              label="Explain this feedback"
+              system={FEEDBACK_SYSTEM}
+              question={() => `${interviewContext(question, answer)}\n\nExplain this feedback to the candidate.`}
+              query={() => question.text}
+              retrieval={{ scopes: ['interview'], limit: 4 }}
+              maxTokens={1400}
+            />
+            <AskAi
+              className="w-full"
+              label="Practise follow-up questions"
+              system={FOLLOW_UP_SYSTEM}
+              question={() => `${interviewContext(question, answer)}\n\nAsk the follow-up questions.`}
+              query={() => `${question.text} ${answer.text.slice(0, 500)}`}
+              retrieval={{ scopes: ['interview'], limit: 4 }}
+            />
           </div>
         </>
       )}

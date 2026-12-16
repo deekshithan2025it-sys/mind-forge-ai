@@ -1,5 +1,6 @@
 import { outlineFor } from './outlines';
 import { askTeacher } from './llm';
+import { currentLanguage } from './language';
 import { assembleJourney, buildMcqs, genericStep, makeStep, templateSource, templateTasks, type StepSource } from './simulatedAI';
 import type { OutlineItem } from './outlines';
 import type { Journey, LessonSection, LessonTask, Mcq, TaskFormat } from '../types';
@@ -14,7 +15,17 @@ const FORMAT_RULES: Record<TaskFormat, string> = {
   text: 'Tasks ask the learner to choose a practical task related to the topic (name three examples in the task text) and write its numbered steps. Criteria check that the steps are specific, correct and complete.',
 };
 
-function lessonPrompt(topic: string, description: string, difficulty: string, stage: OutlineItem, n: number, format: TaskFormat): string {
+// Lessons are written in the learner's language (Settings). Indian scripts need far more tokens per word.
+const LESSON_TOKENS = 3500;
+const LESSON_TOKENS_OTHER_LANGUAGE = 7500;
+
+function languageRules(language: string, title: string): string {
+  if (language === 'English') return '';
+  return `
+Language: write the whole lesson in ${language}, in its own script, in natural, clear ${language} that a student would use, with examples and real-world applications that make sense to a ${language}-speaking learner. This applies to every text value: the title, objective, overview, section headings and bodies, key points, example, takeaways, expected output, tasks, criteria, MCQ questions, options and explanations. Keep the JSON keys exactly as shown, in English. Keep code, commands, formulas and standard technical terms in English where that is how they are normally used, adding the ${language} explanation the first time. Also add the key "title": the lesson title "${title}" translated into ${language}.`;
+}
+
+function lessonPrompt(topic: string, description: string, difficulty: string, stage: OutlineItem, n: number, format: TaskFormat, language: string): string {
   return `Topic: ${topic}
 Level: ${difficulty}
 Learner's focus: ${description || 'general understanding'}
@@ -33,7 +44,7 @@ Return a JSON object with exactly these keys:
   "tasks": [{"title": "...", "criteria": ["...", "..."]}],
   "mcq": [{"question": "...", "options": ["...", "...", "...", "..."], "answer": 0, "explanation": "why the answer is right"}]
 }
-Requirements: "sections" has 3 or 4 items, each body 70 to 130 words of real teaching. "keyPoints" has exactly 3 items. "takeaways" has exactly 2. "tasks" has exactly 3 tasks in the stated format, each with 2 passing criteria. "mcq" has exactly 5 questions. Each MCQ must test a specific idea from THIS lesson. The four options must be distinct and plausible. The correct option must sit in a different position from question to question, and options must not be reused across questions.`;
+Requirements: "sections" has 3 or 4 items, each body 70 to 130 words of real teaching. "keyPoints" has exactly 3 items. "takeaways" has exactly 2. "tasks" has exactly 3 tasks in the stated format, each with 2 passing criteria. "mcq" has exactly 5 questions. Each MCQ must test a specific idea from THIS lesson. The four options must be distinct and plausible. The correct option must sit in a different position from question to question, and options must not be reused across questions.${languageRules(language, stage.name)}`;
 }
 
 function extractJson(raw: string): unknown {
@@ -46,7 +57,7 @@ function extractJson(raw: string): unknown {
 const isStrArr = (v: unknown, n: number): v is string[] =>
   Array.isArray(v) && v.length >= n && v.every((x) => typeof x === 'string' && x.trim().length > 0);
 
-function toSource(data: unknown, stage: OutlineItem, topic: string, format: TaskFormat, index: number): StepSource {
+function toSource(data: unknown, stage: OutlineItem, topic: string, format: TaskFormat, index: number, language: string): StepSource {
   const d = data as Record<string, unknown>;
   const rawSections = Array.isArray(d.sections) ? (d.sections as { heading?: unknown; body?: unknown }[]) : [];
   const sections: LessonSection[] = rawSections.filter((s): s is LessonSection => typeof s.heading === 'string' && typeof s.body === 'string');
@@ -69,8 +80,9 @@ function toSource(data: unknown, stage: OutlineItem, topic: string, format: Task
     .map((t) => ({ title: t.title as string, criteria: t.criteria as string[], artifact: format }))
     .slice(0, 3);
 
+  const title = language !== 'English' && typeof d.title === 'string' && d.title.trim() ? d.title.trim().slice(0, 200) : stage.name;
   return {
-    name: stage.name,
+    name: title,
     focus: stage.focus,
     objective: typeof d.objective === 'string' ? d.objective : `Understand ${stage.focus} as it applies to ${topic}.`,
     activity: `Complete the tasks for ${stage.name.toLowerCase()} in ${topic}.`,
@@ -84,6 +96,7 @@ function toSource(data: unknown, stage: OutlineItem, topic: string, format: Task
       keyPoints: d.keyPoints as string[],
       example: d.example as string,
       takeaways: d.takeaways as string[],
+      ...(language !== 'English' ? { language } : {}),
     },
   };
 }
@@ -100,11 +113,13 @@ export async function generateJourneyAI(
   const stages = outlineFor(subject);
   const fallback = stages.map((s) => genericStep(topic, s, description));
   const sources: StepSource[] = [];
+  const language = currentLanguage();
+  const tokens = language === 'English' ? LESSON_TOKENS : LESSON_TOKENS_OTHER_LANGUAGE;
   for (let i = 0; i < stages.length; i++) {
     onProgress?.(i + 1);
     try {
-      const raw = await askTeacher(SYSTEM, [{ role: 'user', content: lessonPrompt(topic, description, difficulty, stages[i], i + 1, format) }], 3500);
-      sources.push(toSource(extractJson(raw), stages[i], topic, format, i));
+      const raw = await askTeacher(SYSTEM, [{ role: 'user', content: lessonPrompt(topic, description, difficulty, stages[i], i + 1, format, language) }], tokens);
+      sources.push(toSource(extractJson(raw), stages[i], topic, format, i, language));
     } catch {
       sources.push(templateSource(fallback[i], topic, buildMcqs(fallback, i), format, i));
     }

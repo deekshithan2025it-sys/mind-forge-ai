@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Accessibility, Languages, Moon, Palette, Play, Settings as SettingsIcon, Sun, Type, Volume2 } from 'lucide-react';
 import { FONT_FAMILY, setPreferences, setSettings, useAppState } from '../store';
 import type { FontFamilyKey, ReadAloudAccent, Settings as SettingsT, UserPreferences } from '../types';
-import { accentStatus, speak } from '../services/speech';
+import { accentStatus, speakText } from '../services/speech';
+import { speechLangFor } from '../services/language';
 import { PageHeader } from '../components/ui';
 import { LANGUAGE_OPTIONS } from '../services/translator';
 
@@ -70,7 +71,14 @@ export function Settings() {
 
   const updateSettings = (patch: Partial<SettingsT>) => setSettings(patch);
   const updatePrefs = (patch: Partial<UserPreferences>) => setPreferences(patch);
-  const accent = accentStatus(preferences.readAloudAccent);
+  // In another language, lessons and the interviewer use a voice for that language instead of an English accent.
+  const otherLanguage = settings.language !== 'English';
+  const accent = accentStatus(otherLanguage ? speechLangFor(settings.language) : preferences.readAloudAccent);
+  const voiceMessage = otherLanguage
+    ? accent === 'none'
+      ? `This device has no ${settings.language} voice, so lessons may be read with another voice or not at all. ${settings.language} voices can be added in your system speech settings (Windows: Settings > Time & language > Speech > Add voices).`
+      : `Lessons, AI answers and the interviewer are read aloud in ${settings.language}.`
+    : ACCENT_MESSAGE[accent];
 
   const themeButton = (value: UserPreferences['theme'], icon: JSX.Element, label: string, preview: string) => {
     const on = preferences.theme === value;
@@ -117,11 +125,11 @@ export function Settings() {
           <select className="input max-w-xs" aria-label="Read aloud accent" value={preferences.readAloudAccent} onChange={(e) => updatePrefs({ readAloudAccent: e.target.value as ReadAloudAccent })}>
             {ACCENTS.map((a) => <option key={a.code} value={a.code}>{a.label}</option>)}
           </select>
-          <button type="button" className="btn-secondary" onClick={() => speak('Hello, this is how your lessons will sound.', undefined, preferences.readAloudAccent)}>
+          <button type="button" className="btn-secondary" onClick={() => speakText('Hello, this is how your lessons will sound.', undefined, preferences.readAloudAccent)}>
             <Play size={14} className="fill-current" />Preview
           </button>
         </div>
-        <p className={accent === 'exact' ? 'notice-accent !text-xs' : 'notice-warning !text-xs'}>{ACCENT_MESSAGE[accent]}</p>
+        <p className={accent === 'none' || (!otherLanguage && accent !== 'exact') ? 'notice-warning !text-xs' : 'notice-accent !text-xs'}>{voiceMessage}</p>
       </Group>
 
       <Group icon={Type} title="Language & text" hint="Interface language and reading comfort.">

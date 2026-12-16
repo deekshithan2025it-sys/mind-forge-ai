@@ -1,3 +1,4 @@
+import { AskAi } from './AskAi';
 import { useEffect, useState } from 'react';
 import { FileText, Image as ImageIcon, Loader2, Paperclip, Play, X } from 'lucide-react';
 import type { LessonTask, TaskFormat } from '../types';
@@ -28,6 +29,16 @@ interface Props {
   maxMarks: number;
   canEdit: boolean;
   onSubmit: (notes: string[], marks: number, feedback: string[]) => void;
+  // Where the tasks come from, so the AI can give hints and explain feedback from the right lesson (RAG).
+  ai?: { journeyId: string; topic: string; step?: number; lessonTitle?: string };
+}
+
+const HINT_SYSTEM = `You are Nova, the AI tutor in MindForge AI. The learner asks for help with a practical task. Give a helpful hint, not the full solution: point to the relevant idea from the lesson sources, suggest a first step or a way to check their work, and mention common mistakes. Do not write the complete answer or complete code. Keep it under 150 words, in Markdown.`;
+
+const FEEDBACK_SYSTEM = `You are Nova, the AI tutor in MindForge AI. The learner's practical task was marked by AI and they ask you to explain the feedback. Explain, criterion by criterion where useful, what the submission did well, what was missing or wrong and why it matters, and give concrete steps to improve it, using the lesson sources. Be fair, specific and encouraging. Keep it under 250 words, in Markdown.`;
+
+function taskText(task: LessonTask): string {
+  return `Task: ${task.title}\nCriteria:\n${task.criteria.map((c) => `- ${c}`).join('\n')}`;
 }
 
 // Shows the files attached to a task: pictures as thumbnails, documents by name with their text.
@@ -72,7 +83,9 @@ function AttachmentList({ items, onRemove }: { items: Attachment[]; onRemove?: (
 // Task form for all formats. Code is typed (and optionally run), written answers are typed, and any
 // task can have files attached: screenshots and pictures, PDFs, Word and text documents.
 // The AI marks all of the evidence for each task before the marks are saved.
-export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, savedFeedback, maxMarks, canEdit, onSubmit }: Props) {
+export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, savedFeedback, maxMarks, canEdit, onSubmit, ai }: Props) {
+  const where = ai ? `Course: "${ai.topic}"${ai.lessonTitle ? `, lesson "${ai.lessonTitle}"` : ' (final assessment)'}.` : '';
+  const retrieval = { scopes: ['journey' as const, 'course' as const], journeyId: ai?.journeyId, step: ai?.step, limit: 4 };
   const [draft, setDraft] = useState<TaskSubmission[]>(() => (savedNotes ?? []).map((n) => decodeSubmission(n, format)));
   const [editing, setEditing] = useState(false);
   const [runs, setRuns] = useState<Record<number, string>>({});
@@ -165,11 +178,21 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
                 (format === 'code' ? (
                   <pre className="whitespace-pre-wrap rounded-lg bg-canvas p-3 text-xs text-fg">{s.text}</pre>
                 ) : (
-                  <p className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">{s.text}</p>
+                  <p data-no-translate className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-xs text-fg-muted">{s.text}</p>
                 ))}
               <AttachmentList items={s.attachments} />
               {!hasEvidence(s) && <p className="text-xs text-fg-subtle">No submission.</p>}
               <p className="text-xs text-success">{savedFeedback?.[i]}</p>
+              {ai && savedFeedback?.[i] && (
+                <AskAi
+                  label="Explain my feedback"
+                  system={FEEDBACK_SYSTEM}
+                  question={() => `${where}\n${taskText(task)}\n\nThe learner's submission:\n${s.text.slice(0, 4000) || '(no written text)'}${s.attachments.length ? `\nAttached files: ${s.attachments.map((a) => a.name).join(', ')}` : ''}\n\nMarks: ${savedMarks} / ${maxMarks} for all tasks.\nFeedback for this task: ${savedFeedback[i]}\n\nExplain this feedback to the learner.`}
+                  query={() => `${task.title} ${task.criteria.join(' ')}`}
+                  retrieval={retrieval}
+                  maxTokens={1400}
+                />
+              )}
             </div>
           );
         })}
@@ -200,6 +223,15 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
             <ul className="list-disc pl-5 text-xs text-fg-muted">
               {task.criteria.map((c) => <li key={c}>{c}</li>)}
             </ul>
+            {ai && (
+              <AskAi
+                label="Get a hint"
+                system={HINT_SYSTEM}
+                question={() => `${where}\n${taskText(task)}${s.text.trim() ? `\n\nWhat the learner has written so far:\n${s.text.slice(0, 3000)}` : ''}\n\nGive the learner a hint for this task.`}
+                query={() => `${task.title} ${task.criteria.join(' ')}`}
+                retrieval={retrieval}
+              />
+            )}
 
             {format === 'code' && (
               <>

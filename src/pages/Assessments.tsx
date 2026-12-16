@@ -5,6 +5,7 @@ import { myJourney, updateJourney, updateStep, useAppState } from '../store';
 import { finalQuestions, finalTasks } from '../services/simulatedAI';
 import { canResubmit, finalReadyToFinish, finalTaken, journeyCertificateEligible } from '../services/completion';
 import { TaskPanel } from '../components/TaskPanel';
+import { AskAi } from '../components/AskAi';
 import { BackLink, Bar, EmptyState, PageHeader, Ring } from '../components/ui';
 import type { Mcq } from '../types';
 
@@ -26,8 +27,32 @@ function ScoreCard({ label, score, max, children }: { label: string; score: numb
   );
 }
 
+// Where an MCQ comes from, so the AI can explain it from the right lesson (RAG).
+interface QuizContext {
+  journeyId: string;
+  topic: string;
+  step?: number;
+  lessonTitle?: string;
+}
+
+const EXPLAIN_SYSTEM = `You are Nova, the AI tutor in MindForge AI. A learner has just submitted a multiple-choice assessment and asks you to explain one question. Explain why the correct answer is right and, if the learner chose another option, exactly why that option is wrong and what misconception may have led to it. Use the retrieved lesson sources, a short concrete example, and plain language. Keep it under 200 words, in Markdown. Be encouraging.`;
+
+function explainQuestion(q: Mcq, chosen: number | undefined, context: QuizContext): string {
+  const options = q.options.map((o, i) => `${LETTERS[i]}. ${o}`).join('\n');
+  const pick = chosen === undefined ? 'The learner did not answer.' : `The learner chose ${LETTERS[chosen]}${chosen === q.answer ? ' (correct)' : ' (incorrect)'}.`;
+  return `Course: "${context.topic}"${context.lessonTitle ? `, lesson "${context.lessonTitle}"` : ' (final assessment)'}.
+
+Question: ${q.question}
+${options}
+Correct answer: ${LETTERS[q.answer]}. ${q.options[q.answer]}
+${pick}
+Explanation given with the question: ${q.explanation}
+
+Explain this question to the learner.`;
+}
+
 // MCQ form: scoring and explanations. The caller decides when it may be shown.
-function QuizForm({ questions, onSubmit, onSkip }: { questions: Mcq[]; onSubmit: (correct: number) => void; onSkip?: () => void }) {
+function QuizForm({ questions, onSubmit, onSkip, context }: { questions: Mcq[]; onSubmit: (correct: number) => void; onSkip?: () => void; context: QuizContext }) {
   const [answers, setAnswers] = useState<(number | undefined)[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const score = questions.filter((q, i) => answers[i] === q.answer).length;
@@ -78,6 +103,15 @@ function QuizForm({ questions, onSubmit, onSkip }: { questions: Mcq[]; onSubmit:
             })}
           </div>
           {submitted && <p className="notice-accent !text-fg-muted">{q.explanation}</p>}
+          {submitted && (
+            <AskAi
+              label={answers[qi] === q.answer ? 'Explain in more depth' : 'Explain my mistake'}
+              system={EXPLAIN_SYSTEM}
+              question={() => explainQuestion(q, answers[qi], context)}
+              query={() => `${q.question} ${q.options[q.answer]}`}
+              retrieval={{ scopes: ['journey', 'course'], journeyId: context.journeyId, step: context.step, limit: 4 }}
+            />
+          )}
         </fieldset>
       ))}
       {!submitted && (
@@ -130,6 +164,7 @@ export function McqPage() {
     body = (
       <QuizForm
         questions={step.mcq}
+        context={{ journeyId: j.id, topic: j.topic, step: step.number, lessonTitle: step.title }}
         onSubmit={(correct) => {
           updateStep(j.id, idx, (st) => ({ ...st, mcqStatus: 'completed', mcqScore: correct, mcqAttempts: st.mcqAttempts + 1 }));
           setResubmitting(false);
@@ -223,6 +258,7 @@ export function FinalPage() {
         ) : (
           <QuizForm
             questions={finalQuestions(j)}
+            context={{ journeyId: j.id, topic: j.topic }}
             onSubmit={(correct) => {
               updateJourney(j.id, (jj) => ({ ...jj, finalScore: correct * 4, finalMcqAttempts: (jj.finalMcqAttempts ?? 0) + 1, finalAttempts: jj.finalAttempts + 1 }));
               setResubmittingMcq(false);
@@ -245,6 +281,7 @@ export function FinalPage() {
             savedMarks={j.finalTaskScore}
             savedFeedback={j.finalTaskFeedback}
             maxMarks={30}
+            ai={{ journeyId: j.id, topic: j.topic }}
             canEdit={taskAllowed}
             onSubmit={(notes, marks, feedback) =>
               updateJourney(j.id, (jj) => ({

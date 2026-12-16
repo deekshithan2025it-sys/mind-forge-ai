@@ -1,3 +1,4 @@
+import { InterviewCoach } from '../../components/interview/InterviewCoach';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BookOpen, ChevronDown, FileBarChart, History, Lightbulb, RefreshCw, ShieldAlert, Sparkles, ThumbsUp, TrendingDown, TrendingUp } from 'lucide-react';
 import { askedQuestionIds, myInterviews, setState, useAppState } from '../../store';
@@ -166,6 +167,20 @@ export function InterviewReport() {
           </details>
         ))}
       </section>
+
+      <InterviewCoach
+        chatKey={`interview-coach-${record.id}`}
+        context={`The learner is reviewing a finished practice interview (${categoryText(record.config)}, level ${difficultyText(record.config)}${roleText(record.config) ? `, role ${roleText(record.config)}` : ''}).
+${record.questions
+  .map((q, i) => {
+    const a = record.answers[i];
+    const e = a?.evaluation;
+    return `Q${i + 1}: ${q.text}\nTheir answer: ${(a?.text ?? '').trim().slice(0, 600) || '(no answer)'}${e ? `\nOverall ${e.overall}/10${e.irrelevant ? ' (irrelevant)' : ''}; missing: ${e.missingConcepts.join('; ') || 'none'}` : ''}`;
+  })
+  .join('\n\n')
+  .slice(0, 12000)}`}
+        suggestions={['Which answer should I improve first, and how?', 'Practise my weakest question with me', 'What should I study before my next interview?']}
+      />
     </div>
   );
 }
