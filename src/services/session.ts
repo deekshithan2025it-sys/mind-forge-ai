@@ -1,6 +1,6 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteQuestion, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
 import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
-import { setDecisionEnabled, setLlmEnabled } from './llm';
+import { setAiFlags } from './llm';
 import { setQuestionBank } from './interview/questionBank';
 import { setContent } from './content';
 
@@ -18,12 +18,12 @@ export async function loadRemoteData(): Promise<void> {
     api.listReminders(),
     api.listInterviews(),
     // If this check fails, the app keeps its built-in offline behaviour.
-    api.aiStatus().catch(() => ({ enabled: false, decisionEnabled: false })),
+    api.aiStatus().catch(() => ({ enabled: false, decisionEnabled: false, visionEnabled: false })),
     api.listQuestions(),
     api.listContent(),
   ]);
-  setLlmEnabled(ai.enabled);
-  setDecisionEnabled(ai.decisionEnabled);
+  // A server older than the visionEnabled flag only had the Anthropic model, which reads screenshots.
+  setAiFlags({ enabled: ai.enabled, decisionEnabled: ai.decisionEnabled, visionEnabled: ai.visionEnabled ?? ai.enabled });
   setQuestionBank(questions.map(fromRemoteQuestion));
   setContent(content);
 

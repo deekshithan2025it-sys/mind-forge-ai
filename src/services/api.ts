@@ -425,9 +425,54 @@ export const api = {
   listQuestions: () => request<RemoteQuestion[]>('GET', '/questions'),
   listContent: () => request<ContentPayload>('GET', '/content'),
 
-  aiStatus: () => request<{ enabled: boolean; decisionEnabled: boolean }>('GET', '/ai/status'),
+  aiStatus: () => request<{ enabled: boolean; decisionEnabled: boolean; visionEnabled?: boolean }>('GET', '/ai/status'),
+  aiMentor: (body: { question: string; lessonTitle: string; passages: Record<string, string> }) =>
+    request<{ choice: string; probability: number }>('POST', '/ai/mentor', body),
   aiGrade: (body: { taskTitle: string; criteria: string[]; submission: string; format: 'text' | 'code'; runOutput?: string }) =>
     request<{ score: number; criteria: boolean[]; feedback: string }>('POST', '/ai/grade', body),
   aiMessages: (body: { system: string; messages: unknown[]; maxTokens: number }) =>
     request<{ text: string }>('POST', '/ai/messages', body),
 };
+
+// Streams an AI answer: onPiece is called with each piece of text as the model writes it.
+// Resolves with the whole answer. Pass an AbortSignal to stop early; the text so far is kept.
+export async function streamAiMessages(
+  body: { system: string; messages: unknown[]; maxTokens: number },
+  onPiece: (piece: string) => void,
+  signal?: AbortSignal,
+): Promise<string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/ai/messages/stream`, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (err) {
+    if (signal?.aborted) return '';
+    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
+  }
+  if (!response.ok || !response.body) {
+    const data: unknown = await response.json().catch(() => null);
+    if (response.status === 401 && token) onAuthLost?.();
+    throw new ApiError(messageFrom(data, response.status), response.status);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const piece = decoder.decode(value, { stream: true });
+      if (piece) {
+        text += piece;
+        onPiece(piece);
+      }
+    }
+  } catch (err) {
+    if (!signal?.aborted && !text) throw err;
+  }
+  return text;
+}

@@ -1,17 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Award, Bookmark, CheckCircle2, ChevronLeft, ChevronRight, Circle, ClipboardCheck, FileText, PlayCircle, Printer, Save, Send, Volume2, VolumeX, Wrench, type LucideIcon } from 'lucide-react';
+import { Award, Bookmark, CheckCircle2, ChevronLeft, ChevronRight, Circle, ClipboardCheck, FileText, PlayCircle, Printer, Save, Send, Square, Volume2, VolumeX, Wrench, type LucideIcon } from 'lucide-react';
 import { myJourney, setState, updateJourney, updateStep, useAppState } from '../store';
 import { reenroll } from '../services/reenroll';
 import { createRemoteJourney, reportSyncError } from '../services/sync';
 import { generateSummary } from '../services/simulatedAI';
-import { replyTo } from '../services/tutor';
+import { replyTo, updateLearnerNotes } from '../services/tutor';
 import { marksOf } from '../services/marks';
 import { canResubmit, finalTaken, journeyBadge, journeyCertificateEligible, journeyMarks, journeyProgress } from '../services/completion';
 import { lessonSpeechText, speak, stopSpeaking } from '../services/speech';
 import { Diagram } from '../components/Diagram';
 import { TaskPanel } from '../components/TaskPanel';
-import type { AssessStatus, StepStatus } from '../types';
+import { Markdown } from '../components/Markdown';
+import { CopyButton } from '../components/CopyButton';
+import type { AssessStatus, ChatMessage, StepStatus } from '../types';
 
 const LABEL: Record<StepStatus, string> = { pending: 'Pending', in_progress: 'In Progress', completed: 'Completed' };
 const STYLE: Record<StepStatus, string> = {
@@ -124,12 +126,25 @@ export function StepWorkspace() {
   const step = journey?.steps[idx];
   const [question, setQuestion] = useState('');
   const [thinking, setThinking] = useState(false);
+  // Nova's answer while it is still being written; null when no answer is in progress.
+  const [streaming, setStreaming] = useState<string | null>(null);
+  const stopRef = useRef<AbortController | null>(null);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const { preferences } = useAppState();
 
-  // Stop read-aloud when leaving the page.
-  useEffect(() => () => stopSpeaking(), []);
+  // Stop read-aloud, and any answer being written, when leaving the page.
+  useEffect(() => () => {
+    stopSpeaking();
+    stopRef.current?.abort();
+  }, []);
+
+  // Keep the newest part of the conversation in view while Nova writes.
+  const chatLength = step?.chat.length ?? 0;
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [chatLength, streaming]);
 
   // Opening a lesson starts it. No lesson is locked.
   useEffect(() => {
@@ -154,8 +169,20 @@ export function StepWorkspace() {
   const marks = marksOf(step);
   const notes = notesDraft ?? step.notes ?? '';
 
-  async function ask(e: FormEvent) {
+  function ask(e: FormEvent) {
     e.preventDefault();
+    void send();
+  }
+
+  // Enter sends; Shift+Enter starts a new line, as in other AI chats.
+  function onQuestionKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send();
+    }
+  }
+
+  async function send() {
     const text = question.trim();
     if (!text || thinking) return;
     const current = step!;
@@ -163,16 +190,38 @@ export function StepWorkspace() {
     updateStep(j.id, idx, (st) => ({ ...st, chat: [...st.chat, { role: 'user', text }] }));
     setQuestion('');
     setThinking(true);
+    setStreaming('');
+    const controller = new AbortController();
+    stopRef.current = controller;
     try {
-      const reply = await replyTo(text, current, j.topic, history);
-      updateStep(j.id, idx, (st) => ({ ...st, chat: [...st.chat, { role: 'ai', text: reply.text, diagram: reply.diagram }] }));
+      const reply = await replyTo(text, current, j.topic, history, { steps: j.steps, index: idx }, {
+        onText: (soFar) => setStreaming(soFar),
+        signal: controller.signal,
+      });
+      if (!reply.text.trim()) return; // Stopped before anything was written.
+      // The server stores up to 20000 characters per message.
+      const answer: ChatMessage = { role: 'ai', text: reply.text.slice(0, 20000), diagram: reply.diagram, ...(reply.memory ? { memory: reply.memory } : {}) };
+      updateStep(j.id, idx, (st) => ({ ...st, chat: [...st.chat, answer] }));
+      // In the background, Nova updates its notes on what this student understands and finds hard.
+      const at = history.length + 1;
+      updateLearnerNotes(j.topic, current, [...history, { role: 'user', text }, answer])
+        .then((memory) => {
+          if (!memory) return;
+          updateStep(j.id, idx, (st) => ({
+            ...st,
+            chat: st.chat.map((m, i) => (i === at && m.role === 'ai' && m.text === answer.text ? { ...m, memory } : m)),
+          }));
+        })
+        .catch(() => undefined);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'unknown error';
       updateStep(j.id, idx, (st) => ({
         ...st,
-        chat: [...st.chat, { role: 'ai', text: `Sorry, I could not reach the AI teacher (${message}). Check that ANTHROPIC_API_KEY is set in backend/.env and try again.` }],
+        chat: [...st.chat, { role: 'ai', text: `Sorry, Nova could not be reached (${message}). Please try again in a moment.` }],
       }));
     } finally {
+      stopRef.current = null;
+      setStreaming(null);
       setThinking(false);
     }
   }
@@ -316,20 +365,55 @@ export function StepWorkspace() {
       </section>
 
       <section className="card space-y-4">
-        <h2 className="font-semibold text-fg">AI Mentor</h2>
-        <div className="max-h-96 space-y-3 overflow-y-auto">
-          {step.chat.length === 0 && <p className="text-sm text-fg-subtle">Ask anything about this lesson. Each lesson has its own separate conversation.</p>}
-          {step.chat.map((m, i) => (
-            <div key={i} className={`max-w-[85%] rounded-xl px-4 py-2 text-sm ${m.role === 'user' ? 'ml-auto bg-accent/30 text-fg' : 'bg-surface-2 text-fg-muted'}`}>
-              <div className="whitespace-pre-line">{m.text}</div>
-              {m.diagram && <div className="mt-3"><Diagram id={m.diagram} /></div>}
+        <h2 className="flex items-center gap-2 font-semibold text-fg">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-bold text-on-accent">N</span>
+          Nova
+        </h2>
+        <div className="max-h-[36rem] space-y-4 overflow-y-auto pr-1">
+          {step.chat.length === 0 && streaming === null && (
+            <p className="text-sm text-fg-subtle">I'm Nova. Let's make sure every idea in this lesson is clear. What would you like to explore?</p>
+          )}
+          {step.chat.map((m, i) =>
+            m.role === 'user' ? (
+              <div key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-accent/25 px-4 py-2 text-sm text-fg">
+                {m.text}
+              </div>
+            ) : (
+              <div key={i} className="group text-fg-muted">
+                <Markdown text={m.text} />
+                {m.diagram && <div className="mt-3"><Diagram id={m.diagram} /></div>}
+                <div className="mt-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                  <CopyButton text={m.text} />
+                </div>
+              </div>
+            ),
+          )}
+          {streaming !== null && (
+            <div className="text-fg-muted" aria-live="polite">
+              {streaming ? <Markdown text={streaming} /> : <p className="animate-pulse text-sm">Nova is thinking...</p>}
             </div>
-          ))}
+          )}
+          <div ref={chatEndRef} />
         </div>
-        {thinking && <p className="text-sm text-fg-muted">AI Mentor is thinking...</p>}
-        <form onSubmit={ask} className="flex gap-2">
-          <input className="input" placeholder="Ask about this lesson..." value={question} onChange={(e) => setQuestion(e.target.value)} />
-          <button className="btn" type="submit" aria-label="Send"><Send size={16} /></button>
+        <form onSubmit={ask} className="flex items-end gap-2">
+          <textarea
+            className="input max-h-40 min-h-[2.75rem] resize-none"
+            rows={Math.min(6, Math.max(1, question.split('\n').length))}
+            placeholder="Message Nova... (Enter to send, Shift+Enter for a new line)"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            onKeyDown={onQuestionKey}
+            maxLength={8000}
+          />
+          {thinking ? (
+            <button className="btn" type="button" aria-label="Stop" title="Stop" onClick={() => stopRef.current?.abort()}>
+              <Square size={16} />
+            </button>
+          ) : (
+            <button className="btn" type="submit" aria-label="Send" disabled={!question.trim()}>
+              <Send size={16} />
+            </button>
+          )}
         </form>
       </section>
     </div>

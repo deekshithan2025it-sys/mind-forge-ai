@@ -7,7 +7,7 @@ import { createRemoteJourney } from '../services/sync';
 import { classifyTopic, taskFormatFor, type Classification } from '../services/classify';
 import { generateJourney } from '../services/simulatedAI';
 import { generateJourneyAI } from '../services/aiCurriculum';
-import { llmEnabled } from '../services/llm';
+import { aiEnabled } from '../services/llm';
 
 const BUCKET_TITLE = { skill: 'Practical skill', subject: 'Broad subject', object: 'Physical object (knowledge track)' };
 
@@ -47,7 +47,7 @@ export function CreateJourney() {
       const subject = topic.trim();
       const format = taskFormatFor(subject, result.bucket, track);
       const d = description.trim() || (track !== subject ? `Part of ${subject}` : '');
-      const journey = llmEnabled
+      const journey = aiEnabled()
         ? await generateJourneyAI(track, d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`))
         : generateJourney(track, d, difficulty, format, subject);
       const bucket = result.bucket;
@@ -136,7 +136,7 @@ export function CreateJourney() {
               <option>Advanced</option>
             </select>
             <p className="text-xs text-fg-subtle">
-              {llmEnabled ? 'The AI teacher writes the lessons and marks your tasks.' : 'AI is not set up on the server, so lessons use the built-in outline and tasks cannot be marked.'}
+              {aiEnabled() ? 'The AI teacher writes the lessons and marks your tasks.' : 'AI is not set up on the server, so lessons use the built-in outline and tasks cannot be marked.'}
             </p>
           </div>
           {error && <p className="text-sm text-danger">{error}</p>}
