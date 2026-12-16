@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2, Mic, MicOff, Repeat, Volume2, VolumeX } from 'lucide-react';
 import { myInterviews, setPreferences, setState, updateInterview, useAppState } from '../../store';
-import { categoryText, difficultyText, EVALUATION_LABEL, QUESTION_SECONDS, roleText, submitInterview } from '../../services/interview';
+import { aiMarkingAvailable, categoryText, difficultyText, EVALUATION_LABEL, QUESTION_SECONDS, roleText, submitInterview } from '../../services/interview';
 import {
   INTERVIEWER_NAME,
   questionLine,
@@ -180,7 +180,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
     setError('');
     stopListening();
     try {
-      const { answers, overall } = await submitInterview(record);
+      const { answers, overall, evaluator } = await submitInterview(record);
       updateInterview(record.id, (r) =>
         r.completedAt
           ? r
@@ -188,6 +188,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
               ...r,
               answers: r.answers.map((a, i) => ({ ...a, evaluation: answers[i]?.evaluation })),
               overall,
+              evaluator,
               completedAt: new Date().toISOString(),
             },
       );
@@ -234,7 +235,11 @@ function SessionView({ record }: { record: InterviewRecord }) {
             {submitting ? <><Loader2 size={16} className="animate-spin" />Evaluating answers...</> : 'Submit interview'}
           </button>
         </div>
-        {submitting && <p className="text-xs text-fg-subtle">{EVALUATION_LABEL}. Please wait, do not close this page.</p>}
+        {submitting && (
+          <p className="text-xs text-fg-subtle">
+            {aiMarkingAvailable() ? 'The AI is marking your answers.' : `${EVALUATION_LABEL}.`} Please wait, do not close this page.
+          </p>
+        )}
       </div>
     );
   }

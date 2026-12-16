@@ -8,6 +8,7 @@ import {
   categoryText,
   DIFFICULTY_LABEL,
   difficultyText,
+  aiMarkingAvailable,
   EVALUATION_LABEL,
   ROLE_LABEL,
   roleText,
@@ -114,9 +115,15 @@ export function InterviewSetup() {
         <Link to="/interview/history" className="btn-ghost"><History size={16} />Interview history</Link>
       </header>
 
-      <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">
-        Prototype: {MOCK_CONTENT_NOTE} Scores are labelled "{EVALUATION_LABEL}".
-      </p>
+      {aiMarkingAvailable() ? (
+        <p className="rounded-xl border border-accent/40 p-3 text-sm text-fg-muted">
+          {MOCK_CONTENT_NOTE} Your answers are marked by AI, with scores, strengths, missing points and a stronger example answer for each question.
+        </p>
+      ) : (
+        <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">
+          {MOCK_CONTENT_NOTE} The AI is not available right now, so scores are labelled "{EVALUATION_LABEL}".
+        </p>
+      )}
 
       {inProgress && (
         <section className="card flex flex-wrap items-center justify-between gap-4 border-accent/40">

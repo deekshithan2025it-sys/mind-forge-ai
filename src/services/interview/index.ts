@@ -2,11 +2,24 @@ import { uid } from '../simulatedAI';
 import { questionBankLoaded, questionPool } from './questionBank';
 import { mockEvaluator, type AnswerEvaluator } from './evaluator';
 import { submitRemoteInterview } from '../sync';
+import { aiEnabled, decisionModelEnabled } from '../llm';
 
-// Shown wherever a score or feedback appears.
+// Shown wherever a score or feedback appears, so it is always clear how the answers were marked.
 export const EVALUATION_LABEL = 'Mock Evaluation – Not AI Generated';
+export const AI_EVALUATION_LABEL = 'AI Evaluation';
+export const IRRELEVANT_MESSAGE = 'Your answer is irrelevant.';
 
-// The evaluator in use. Replace it with an AI-backed evaluator (called via the backend) when ready.
+export function evaluationLabel(evaluator: 'mock' | 'ai'): string {
+  return evaluator === 'ai' ? AI_EVALUATION_LABEL : EVALUATION_LABEL;
+}
+
+// Whether the server can mark interview answers with AI. The backend decides for each submission,
+// and falls back to the mock scorer if the AI cannot mark every answer.
+export function aiMarkingAvailable(): boolean {
+  return aiEnabled() || decisionModelEnabled();
+}
+
+// Used only until the backend has marked the answers; the record then keeps the backend's evaluator.
 const evaluator: AnswerEvaluator = mockEvaluator;
 import type {
   InterviewAnswer,
@@ -18,8 +31,7 @@ import type {
 } from '../../types';
 
 // Single entry point for the interview feature. Pages call only these functions.
-// To use a real AI service later, change submitInterview() to call the backend and
-// set evaluator to 'ai'. Do not call an AI provider from the browser with a secret key.
+// Answers are marked on the server (never with a key in the browser).
 
 export const QUESTION_SECONDS = 120;
 
@@ -84,9 +96,9 @@ export function buildInterview(config: InterviewConfig, ownerEmail: string, aske
   };
 }
 
-// Saves the answers and asks the backend to evaluate them. The backend currently uses
-// the mock evaluator (backend/app/services/evaluation.py).
-export function submitInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number }> {
+// Saves the answers and asks the backend to evaluate them: with AI when it is set up,
+// otherwise with the mock scorer (backend/app/services/evaluation.py).
+export function submitInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number; evaluator: 'mock' | 'ai' }> {
   return submitRemoteInterview(record);
 }
 

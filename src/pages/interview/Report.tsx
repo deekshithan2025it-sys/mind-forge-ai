@@ -1,9 +1,9 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { askedQuestionIds, myInterviews, setState, useAppState } from '../../store';
-import { buildInterview, categoryText, difficultyText, EVALUATION_LABEL, roleText, summarise } from '../../services/interview';
+import { buildInterview, categoryText, difficultyText, evaluationLabel, IRRELEVANT_MESSAGE, roleText, summarise } from '../../services/interview';
 import { AnswerReview } from '../../components/interview/AnswerReview';
-import { MockBadge } from '../../components/interview/MockBadge';
+import { EvaluationBadge } from '../../components/interview/MockBadge';
 import { ScoreBar } from '../../components/interview/ScoreBar';
 import { ApiError } from '../../services/api';
 import { createRemoteInterview, reportSyncError } from '../../services/sync';
@@ -42,6 +42,8 @@ export function InterviewReport() {
   }
 
   const s = summarise(record);
+  // Question numbers of answers that did not address the question.
+  const irrelevant = record.answers.flatMap((a, i) => (a.evaluation?.irrelevant ? [i + 1] : []));
   const { config } = record;
 
   async function retake() {
@@ -74,9 +76,17 @@ export function InterviewReport() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 p-3 text-sm text-warning">
-        <MockBadge />
-        <span>These scores are placeholders for testing the layout. They do not judge the meaning of your answers.</span>
+      <div
+        className={`flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm ${
+          record.evaluator === 'ai' ? 'border-accent/40 text-fg-muted' : 'border-warning/40 text-warning'
+        }`}
+      >
+        <EvaluationBadge evaluator={record.evaluator} />
+        <span>
+          {record.evaluator === 'ai'
+            ? 'Your answers were marked by AI for relevance, accuracy, completeness and clarity. Use the feedback as practice guidance.'
+            : 'The AI was not available, so these scores come from a simple length-based scorer and do not judge the meaning of your answers.'}
+        </span>
       </div>
 
       <section className="card grid gap-6 md:grid-cols-[auto_1fr] md:items-center">
@@ -84,18 +94,23 @@ export function InterviewReport() {
           <div className="text-sm text-fg-muted">Overall interview score</div>
           <div className="text-5xl font-bold text-fg">{record.overall}<span className="text-2xl text-fg-muted">/10</span></div>
           <div className="mt-1 text-xs text-fg-muted">{s.answered} of {record.questions.length} questions answered</div>
+          {irrelevant.length > 0 && (
+            <div className="mt-2 text-xs font-medium text-danger">
+              {IRRELEVANT_MESSAGE.replace('Your answer is', irrelevant.length === 1 ? '1 answer was' : `${irrelevant.length} answers were`)} (Q{irrelevant.join(', Q')})
+            </div>
+          )}
         </div>
         <div className="space-y-2">
-          <p className="text-xs text-fg-subtle">{EVALUATION_LABEL}</p>
+          <p className="text-xs text-fg-subtle">{evaluationLabel(record.evaluator)}</p>
           {record.answers.map((a, i) => (
-            <ScoreBar key={a.questionId} label={`Q${i + 1}`} score={a.evaluation?.overall ?? 0} />
+            <ScoreBar key={a.questionId} label={`Q${i + 1}${a.evaluation?.irrelevant ? ' · irrelevant' : ''}`} score={a.evaluation?.overall ?? 0} />
           ))}
         </div>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <List title="Strengths" items={s.strengths} empty="No strengths were identified by the mock evaluation." />
-        <List title="Areas requiring improvement" items={s.improvements} empty="No specific areas were identified by the mock evaluation." />
+        <List title="Strengths" items={s.strengths} empty="No strengths were identified." />
+        <List title="Areas requiring improvement" items={s.improvements} empty="No specific areas were identified." />
         <div className="card space-y-2">
           <h2 className="font-semibold text-fg">Weakest questions</h2>
           {s.weakest.map((w) => (
@@ -115,7 +130,7 @@ export function InterviewReport() {
               {record.answers[i].evaluation && <span className="ml-2 text-xs text-accent">{record.answers[i].evaluation?.overall}/10</span>}
             </summary>
             <div className="mt-4">
-              <AnswerReview number={i + 1} question={q} answer={record.answers[i]} />
+              <AnswerReview number={i + 1} question={q} answer={record.answers[i]} evaluator={record.evaluator} />
             </div>
           </details>
         ))}

@@ -161,7 +161,7 @@ export async function createRemoteInterview(record: InterviewRecord): Promise<In
 }
 
 // Saves the latest answers, then asks the server to evaluate and complete the interview.
-export async function submitRemoteInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number }> {
+export async function submitRemoteInterview(record: InterviewRecord): Promise<{ answers: InterviewAnswer[]; overall: number; evaluator: 'mock' | 'ai' }> {
   await flushInterview(record);
   const remote = await api.submitInterview(record.id);
   const answers = remote.answers.map((a) => ({
@@ -170,7 +170,7 @@ export async function submitRemoteInterview(record: InterviewRecord): Promise<{ 
     timedOut: a.timedOut,
     evaluation: a.evaluation ?? undefined,
   }));
-  return { answers, overall: remote.overall ?? 0 };
+  return { answers, overall: remote.overall ?? 0, evaluator: remote.evaluator };
 }
 
 // ---- Preferences ----
