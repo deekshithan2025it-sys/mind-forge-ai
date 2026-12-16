@@ -1,6 +1,6 @@
 import { api, fromRemoteInterview, fromRemoteJourney, fromRemoteQuestion, fromRemoteReminder, fromRemoteUser, setAuthLostHandler, setToken } from './api';
 import { DEFAULT_PREFERENCES, DEFAULT_SETTINGS, getState, setState } from '../store';
-import { setAiFlags } from './llm';
+import { refreshAiFlags } from './llm';
 import { setQuestionBank } from './interview/questionBank';
 import { setContent } from './content';
 
@@ -17,13 +17,12 @@ export async function loadRemoteData(): Promise<void> {
     api.listJourneys(),
     api.listReminders(),
     api.listInterviews(),
-    // If this check fails, the app keeps its built-in offline behaviour.
-    api.aiStatus().catch(() => ({ enabled: false, decisionEnabled: false, visionEnabled: false })),
+    // If this check fails (for example while the server is waking up), it is retried below.
+    refreshAiFlags(),
     api.listQuestions(),
     api.listContent(),
   ]);
-  // A server older than the visionEnabled flag only had the Anthropic model, which reads screenshots.
-  setAiFlags({ enabled: ai.enabled, decisionEnabled: ai.decisionEnabled, visionEnabled: ai.visionEnabled ?? ai.enabled });
+  if (!ai) retryAiStatus();
   setQuestionBank(questions.map(fromRemoteQuestion));
   setContent(content);
 
@@ -49,6 +48,17 @@ export async function loadRemoteData(): Promise<void> {
     reminders: reminders.map((r) => fromRemoteReminder(r, email)),
     interviews: interviews.map((i) => fromRemoteInterview(i, email)),
   }));
+}
+
+// Asks again after 5, 20 and 60 seconds, so one failed check does not switch AI off for the whole visit.
+function retryAiStatus(attempt = 0): void {
+  const delays = [5000, 20000, 60000];
+  if (attempt >= delays.length) return;
+  setTimeout(() => {
+    void refreshAiFlags().then((ok) => {
+      if (!ok) retryAiStatus(attempt + 1);
+    });
+  }, delays[attempt]);
 }
 
 export async function signIn(email: string, password: string): Promise<void> {

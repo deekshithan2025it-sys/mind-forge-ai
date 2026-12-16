@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Loader2, Play } from 'lucide-react';
 import type { LessonTask, TaskFormat } from '../types';
 import { gradeTask } from '../services/grader';
-import { markingAvailable } from '../services/llm';
+import { aiFlagsAllOff, markingAvailable, refreshAiFlags } from '../services/llm';
 import { runPython } from '../services/pyRunner';
 import { fileToCompressedDataUrl } from '../services/image';
 
@@ -26,6 +26,11 @@ export function TaskPanel({ tasks, format, runnable, savedNotes, savedMarks, sav
   const [runs, setRuns] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  // If no AI was found at sign-in, ask the server again so marking is not left switched off.
+  const [, setAiChecked] = useState(false);
+  useEffect(() => {
+    if (aiFlagsAllOff()) void refreshAiFlags().then(() => setAiChecked(true));
+  }, []);
   const showResults = savedMarks !== undefined && !editing;
   const valueAt = (i: number) => draft[i] ?? '';
   const setAt = (i: number, value: string) => setDraft((d) => { const next = [...d]; next[i] = value; return next; });

@@ -1,6 +1,6 @@
 import { diagramFor, diagramIds } from './diagrams';
 import { api, ApiError, streamAiMessages } from './api';
-import { aiEnabled, askTeacher, decisionModelEnabled, type LlmMessage } from './llm';
+import { aiEnabled, aiFlagsAllOff, askTeacher, decisionModelEnabled, refreshAiFlags, type LlmMessage } from './llm';
 import type { ChatMessage, DiagramId, Lesson, Step } from '../types';
 
 // Nova, the AI assistant on each lesson. When a chat model is set up on the server (Anthropic, or
@@ -22,7 +22,7 @@ export interface JourneyContext {
 }
 
 const OFFLINE_NOTE =
-  'Offline tutor mode: AI is not set up on the server, so these are the closest explanations from this step. Add NVIDIA_API_KEY or ANTHROPIC_API_KEY to backend/.env for full AI answers.';
+  "Nova's AI is not available right now, so here are the closest parts of this lesson. Please try again in a few minutes.";
 
 // How much conversation Nova re-reads before each answer.
 // The server accepts up to 80 messages and 20000 characters per message.
@@ -189,6 +189,8 @@ export async function replyTo(
   context?: JourneyContext,
   options: ReplyOptions = {},
 ): Promise<TutorReply> {
+  // If no AI was found at sign-in, ask the server again before giving an offline answer.
+  if (aiFlagsAllOff()) await refreshAiFlags();
   if (aiEnabled()) {
     try {
       return await chatReply(question, step, topic, history, context, options);

@@ -19,6 +19,24 @@ export function setAiFlags(next: AiFlags): void {
   store.__mindforgeAi = { ...next };
 }
 
+// Asks the server which AI features are set up. Returns false if the server could not be reached.
+export async function refreshAiFlags(): Promise<boolean> {
+  try {
+    const ai = await api.aiStatus();
+    // A server older than the visionEnabled flag only had the Anthropic model, which reads screenshots.
+    setAiFlags({ enabled: ai.enabled, decisionEnabled: ai.decisionEnabled, visionEnabled: ai.visionEnabled ?? ai.enabled });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// True when no AI feature is known to be on, so it is worth asking the server again.
+export function aiFlagsAllOff(): boolean {
+  const f = flags();
+  return !f.enabled && !f.decisionEnabled && !f.visionEnabled;
+}
+
 export function aiEnabled(): boolean {
   return flags().enabled;
 }
