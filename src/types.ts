@@ -187,6 +187,7 @@ export interface QuestionEvaluation {
   missingConcepts: string[];
   suggestions: string[];
   strongerExample: string;
+  irrelevant?: boolean;      // the answer does not address the question
 }
 
 export interface InterviewAnswer {

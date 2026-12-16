@@ -1,6 +1,8 @@
 import type { InterviewAnswer, InterviewQuestion } from '../../types';
 import { ScoreBar } from './ScoreBar';
-import { MockBadge } from './MockBadge';
+import { AlertTriangle } from 'lucide-react';
+import { EvaluationBadge } from './MockBadge';
+import { IRRELEVANT_MESSAGE } from '../../services/interview';
 
 function Notes({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
@@ -18,7 +20,17 @@ function Notes({ title, items, empty }: { title: string; items: string[]; empty:
 }
 
 // Full detail for one answer: the answer as given, its scores and the feedback.
-export function AnswerReview({ number, question, answer }: { number: number; question: InterviewQuestion; answer: InterviewAnswer }) {
+export function AnswerReview({
+  number,
+  question,
+  answer,
+  evaluator,
+}: {
+  number: number;
+  question: InterviewQuestion;
+  answer: InterviewAnswer;
+  evaluator: 'mock' | 'ai';
+}) {
   const e = answer.evaluation;
   return (
     <div className="space-y-4">
@@ -32,9 +44,16 @@ export function AnswerReview({ number, question, answer }: { number: number; que
       </div>
       {answer.timedOut && <p className="text-xs text-warning">The time for this question ran out before you moved on.</p>}
 
+      {e?.irrelevant && (
+        <p className="flex items-center gap-2 rounded-xl border border-danger/50 bg-danger/10 p-3 text-sm font-medium text-danger" role="alert">
+          <AlertTriangle size={16} />
+          {IRRELEVANT_MESSAGE}
+        </p>
+      )}
+
       {e && (
         <>
-          <MockBadge />
+          <EvaluationBadge evaluator={evaluator} />
           <div className="space-y-2">
             <ScoreBar label="Answer relevance" score={e.relevance} />
             <ScoreBar label="Technical accuracy" score={e.accuracy} />
@@ -42,13 +61,15 @@ export function AnswerReview({ number, question, answer }: { number: number; que
             <ScoreBar label="Communication and clarity" score={e.clarity} />
             <ScoreBar label="Overall" score={e.overall} />
           </div>
-          <Notes title="Strengths" items={e.strengths} empty="None identified by the mock evaluation." />
-          <Notes title="Missing concepts" items={e.missingConcepts} empty="None identified by the mock evaluation." />
+          <Notes title="Strengths" items={e.strengths} empty="None identified." />
+          <Notes title="Missing concepts" items={e.missingConcepts} empty="None identified." />
           <Notes title="Suggestions for improvement" items={e.suggestions} empty="None." />
           <div className="rounded-xl bg-surface-2 p-3">
             <h4 className="mb-1 text-sm font-medium text-fg">Example of a stronger answer</h4>
             <p className="text-sm text-fg-muted">{e.strongerExample}</p>
-            <p className="mt-2 text-xs text-fg-subtle">Reference answer from the mock question bank.</p>
+            <p className="mt-2 text-xs text-fg-subtle">
+              {evaluator === 'ai' ? 'Written by the AI for this question.' : 'Reference answer from the question bank.'}
+            </p>
           </div>
         </>
       )}

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { myInterviews, useAppState } from '../../store';
-import { categoryText, difficultyText, EVALUATION_LABEL, roleText } from '../../services/interview';
+import { categoryText, difficultyText, evaluationLabel, roleText } from '../../services/interview';
 
 export function InterviewHistory() {
   const state = useAppState();
@@ -11,7 +11,7 @@ export function InterviewHistory() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-fg">Interview history</h1>
-          <p className="mt-1 text-fg-muted">Your completed mock interviews, newest first. Scores are labelled "{EVALUATION_LABEL}".</p>
+          <p className="mt-1 text-fg-muted">Your completed mock interviews, newest first. Each score shows whether it was marked by AI.</p>
         </div>
         <Link to="/interview" className="btn">Start new interview</Link>
       </header>
@@ -32,7 +32,7 @@ export function InterviewHistory() {
                 </div>
                 <div className="text-right">
                   <div className="text-2xl font-bold text-fg">{r.overall}<span className="text-sm text-fg-muted">/10</span></div>
-                  <div className="text-xs text-fg-subtle">{EVALUATION_LABEL}</div>
+                  <div className="text-xs text-fg-subtle">{evaluationLabel(r.evaluator)}</div>
                 </div>
               </div>
               <div className="flex justify-between text-xs text-fg-muted">
