@@ -1,4 +1,5 @@
 import type {
+  CertificateInfo,
   Account,
   ChatMessage,
   InterviewAnswer,
@@ -152,6 +153,8 @@ interface RemoteStep {
 
 export interface RemoteJourney {
   id: string;
+  certificate?: CertificateInfo;
+  language?: string | null;
   topic: string;
   description: string;
   difficulty: string;
@@ -256,6 +259,8 @@ export function fromRemoteJourney(r: RemoteJourney, ownerEmail: string, local?: 
     difficulty: r.difficulty,
     createdAt: r.createdAt,
     steps: [...r.steps].sort((a, b) => a.number - b.number).map(fromRemoteStep),
+    certificate: r.certificate,
+    language: r.language ?? undefined,
     finalScore: r.finalScore ?? undefined,
     finalTaskNotes: r.finalTaskNotes,
     finalTaskScore: r.finalTaskScore ?? undefined,
@@ -344,6 +349,7 @@ export function toRemoteJourneyPayload(j: Journey) {
     track: j.track ?? null,
     taskFormat: j.taskFormat ?? null,
     certified: j.certified ?? false,
+    language: j.language ?? null,
     attempt: j.attempt ?? 1,
     previousAttemptId: j.previousAttemptId ?? null,
     steps: j.steps.map((s) => ({

@@ -15,7 +15,7 @@ const FORMAT_RULES: Record<TaskFormat, string> = {
   text: 'Tasks ask the learner to choose a practical task related to the topic (name three examples in the task text) and write its numbered steps. Criteria check that the steps are specific, correct and complete.',
 };
 
-// Lessons are written in the learner's language (Settings). Indian scripts need far more tokens per word.
+// Lessons are written in the course language chosen for the journey. Indian scripts need far more tokens per word.
 const LESSON_TOKENS = 3500;
 const LESSON_TOKENS_OTHER_LANGUAGE = 7500;
 
@@ -109,20 +109,25 @@ export async function generateJourneyAI(
   format: TaskFormat,
   subject: string,
   onProgress?: (lessonNumber: number) => void,
-): Promise<Journey> {
+  // The course language chosen for this journey; the interface language only when none was given.
+  language: string = currentLanguage(),
+): Promise<{ journey: Journey; fallbackLessons: number }> {
   const stages = outlineFor(subject);
   const fallback = stages.map((s) => genericStep(topic, s, description));
   const sources: StepSource[] = [];
-  const language = currentLanguage();
   const tokens = language === 'English' ? LESSON_TOKENS : LESSON_TOKENS_OTHER_LANGUAGE;
+  let fallbackLessons = 0;
   for (let i = 0; i < stages.length; i++) {
     onProgress?.(i + 1);
     try {
       const raw = await askTeacher(SYSTEM, [{ role: 'user', content: lessonPrompt(topic, description, difficulty, stages[i], i + 1, format, language) }], tokens);
       sources.push(toSource(extractJson(raw), stages[i], topic, format, i, language));
     } catch {
+      // The built-in template is English, whatever language was asked for.
+      fallbackLessons++;
       sources.push(templateSource(fallback[i], topic, buildMcqs(fallback, i), format, i));
     }
   }
-  return assembleJourney(topic, description, difficulty, sources.map((src, i) => makeStep(src, i, topic)), format);
+  const journey = assembleJourney(topic, description, difficulty, sources.map((src, i) => makeStep(src, i, topic)), format);
+  return { journey, fallbackLessons };
 }

@@ -5,9 +5,9 @@
  * Every element is aria-hidden; the wordmark carries the accessible name where needed.
  */
 
-const PAGE_L = 'M20 31 C15.5 28.2 11 27.4 6 27.8 V12.6 C11 12.1 15.5 13.2 20 16.4 Z';
-const PAGE_R = 'M20 31 C24.5 28.2 29 27.4 34 27.8 V12.6 C29 12.1 24.5 13.2 20 16.4 Z';
-const SPARK = 'M20 2.6 Q20.9 6.6 24.6 7.5 Q20.9 8.4 20 12.4 Q19.1 8.4 15.4 7.5 Q19.1 6.6 20 2.6 Z';
+export const PAGE_L = 'M20 31 C15.5 28.2 11 27.4 6 27.8 V12.6 C11 12.1 15.5 13.2 20 16.4 Z';
+export const PAGE_R = 'M20 31 C24.5 28.2 29 27.4 34 27.8 V12.6 C29 12.1 24.5 13.2 20 16.4 Z';
+export const SPARK = 'M20 2.6 Q20.9 6.6 24.6 7.5 Q20.9 8.4 20 12.4 Q19.1 8.4 15.4 7.5 Q19.1 6.6 20 2.6 Z';
 
 /** variant "icon" = app icon (symbol on a cobalt tile); "symbol" = the bare mark. */
 export function LogoMark({ size = 36, variant = 'icon' }: { size?: number; variant?: 'icon' | 'symbol' }) {

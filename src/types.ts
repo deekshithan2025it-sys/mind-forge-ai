@@ -89,12 +89,25 @@ export interface Step {
   chat: ChatMessage[];
 }
 
+/** Calculated by the backend from the stored scores; the source of truth for the grade. */
+export interface CertificateInfo {
+  earned: number;
+  maximum: number;
+  percentage: number;
+  completed: boolean;
+  eligible: boolean;
+  grade: string | null;
+}
+
 export interface Journey {
   id: string;
   ownerEmail?: string;
   topic: string;
   description: string;
   difficulty: string;
+  certificate?: CertificateInfo;
+  /** Language the lessons were written in, recorded at creation. Undefined for older journeys. */
+  language?: string;
   createdAt: string;
   steps: Step[];
   finalScore?: number;        // final MCQ marks, out of 20

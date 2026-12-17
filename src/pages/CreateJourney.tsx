@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, ArrowRight, Award, BookOpen, Check, Compass, Cpu, Loader2, Sparkles, Wand2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, Award, BookOpen, Languages, BrainCircuit, Check, Code2, Compass, Cpu, FlaskConical, GraduationCap, Laptop, Loader2, Palette, Sparkles, Wand2 } from 'lucide-react';
 import { currentSession, setState } from '../store';
 import { ApiError } from '../services/api';
 import { createRemoteJourney } from '../services/sync';
@@ -8,6 +8,7 @@ import { classifyTopic, taskFormatFor, type Classification } from '../services/c
 import { generateJourney } from '../services/simulatedAI';
 import { generateJourneyAI } from '../services/aiCurriculum';
 import { aiEnabled } from '../services/llm';
+import { COURSE_LANGUAGES } from '../services/languages';
 import { PageHeader } from '../components/ui';
 
 const BUCKET_TITLE = { skill: 'Practical skill', subject: 'Broad subject', object: 'Physical object (knowledge track)' };
@@ -18,6 +19,18 @@ const LEVELS = [
   { value: 'Advanced', hint: 'Go deep' },
 ];
 const EXAMPLES = ['Python', 'Artificial Intelligence', 'Photography', 'Laptop'];
+
+// Discovery cards. Clicking one only fills the topic box; the usual "Check topic" step still runs.
+const BLUE = 'bg-accent/10 text-accent';
+const LAVENDER = 'bg-violet-500/10 text-violet-500';
+const CATEGORIES = [
+  { title: 'AI & Machine Learning', text: 'Explore intelligent systems and AI concepts.', icon: BrainCircuit, tone: BLUE },
+  { title: 'Programming & Development', text: 'Build practical coding and development skills.', icon: Code2, tone: LAVENDER },
+  { title: 'Technology & Gadgets', text: 'Understand modern technologies and devices.', icon: Laptop, tone: BLUE },
+  { title: 'Creative Skills', text: 'Discover photography, design and creative tools.', icon: Palette, tone: LAVENDER },
+  { title: 'Science & Innovation', text: 'Explore scientific ideas and innovation.', icon: FlaskConical, tone: BLUE },
+  { title: 'Career & Professional Skills', text: 'Develop useful professional skills.', icon: GraduationCap, tone: LAVENDER },
+];
 
 function Steps({ at }: { at: number }) {
   const labels = ['Choose a topic', 'Shape your path', 'Forge the journey'];
@@ -42,12 +55,23 @@ export function CreateJourney() {
   const [topic, setTopic] = useState(params.get('topic') ?? '');
   const [description, setDescription] = useState('');
   const [difficulty, setDifficulty] = useState('Beginner');
+  // The course's teaching language. Separate from the interface language in Settings.
+  const [language, setLanguage] = useState<string>('English');
   const [result, setResult] = useState<Classification | null>(null);
   const [choice, setChoice] = useState('');
   const [checking, setChecking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const topicInput = useRef<HTMLInputElement>(null);
+
+  // Fill the topic from a category card and bring the input back into view, ready to check or refine.
+  function pickCategory(title: string) {
+    setTopic(title);
+    setError('');
+    topicInput.current?.focus({ preventScroll: true });
+    topicInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 
   async function check(e: FormEvent) {
     e.preventDefault();
@@ -73,11 +97,21 @@ export function CreateJourney() {
       const subject = topic.trim();
       const format = taskFormatFor(subject, result.bucket, track);
       const d = description.trim() || (track !== subject ? `Part of ${subject}` : '');
-      const journey = aiEnabled()
-        ? await generateJourneyAI(track, d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`))
-        : generateJourney(track, d, difficulty, format, subject);
+      // Record the language the lessons were actually written in. The built-in lessons (AI off, or a
+      // lesson the AI could not write) are English, so a mix of languages is recorded as unknown.
+      let journey;
+      let taughtIn: string | undefined;
+      if (aiEnabled()) {
+        const out = await generateJourneyAI(track, d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`), language);
+        journey = out.journey;
+        const total = journey.steps.length;
+        taughtIn = out.fallbackLessons === 0 ? language : out.fallbackLessons === total || language === 'English' ? 'English' : undefined;
+      } else {
+        journey = generateJourney(track, d, difficulty, format, subject);
+        taughtIn = 'English';
+      }
       const bucket = result.bucket;
-      const local = { ...journey, ownerEmail: currentSession() ?? '', bucket, track, certified, taskFormat: format };
+      const local = { ...journey, ownerEmail: currentSession() ?? '', bucket, track, certified, taskFormat: format, language: taughtIn };
       // Save to the backend first, so the journey uses the id the server assigns.
       const saved = await createRemoteJourney(local);
       setState((s) => ({ ...s, journeys: [saved, ...s.journeys] }));
@@ -106,34 +140,73 @@ export function CreateJourney() {
       />
 
       {!result && (
-        <form onSubmit={check} className="rise rise-1 relative overflow-hidden rounded-2xl border border-line/70 bg-surface/70 p-6 shadow-card sm:p-8">
-          <div className="relative max-w-2xl space-y-6">
-            <label htmlFor="topic" className="field-label">Topic</label>
-            <div className="group relative">
-              <BookOpen size={22} className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-fg-subtle transition group-focus-within:text-accent" />
+        <form onSubmit={check} className="rise rise-1 rounded-2xl border border-line bg-surface p-5 shadow-card sm:p-7">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor="topic" className="font-display text-base font-semibold text-fg">Topic</label>
+            <span className="text-xs text-fg-subtle">Step 1 of 3</span>
+          </div>
+          <p className="mt-0.5 text-sm text-fg-muted">Type anything you want to learn, from a skill to a subject or a device.</p>
+          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+            <div className="group relative min-w-0 flex-1">
+              <BookOpen size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-accent/70 transition group-focus-within:text-accent" />
               <input
+                ref={topicInput}
                 id="topic"
                 autoFocus
-                className="input !rounded-2xl !py-5 !pl-14 font-display !text-xl sm:!text-2xl"
+                className="input h-11 !border-accent/25 !py-0 !pl-10 text-[0.94rem] placeholder:text-[0.875rem] focus:!border-accent"
                 placeholder="e.g. Python, Artificial Intelligence, Laptop"
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-fg-subtle">Try:</span>
-              {EXAMPLES.map((t) => (
-                <button key={t} type="button" onClick={() => setTopic(t)} className="chip transition hover:border-accent/50 hover:text-fg">{t}</button>
-              ))}
-            </div>
-            {errorBox}
-            <button type="submit" className="btn group !px-7 !py-3" disabled={checking}>
+            <button type="submit" className="btn group h-11 shrink-0 !py-0 sm:px-5" disabled={checking}>
               {checking ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
               {checking ? 'Checking topic...' : 'Check topic'}
-              {!checking && <ArrowRight size={16} className="transition group-hover:translate-x-1" />}
+              {!checking && <ArrowRight size={16} className="transition group-hover:translate-x-0.5" />}
             </button>
           </div>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-fg-subtle">Try:</span>
+            {EXAMPLES.map((t) => (
+              <button key={t} type="button" onClick={() => setTopic(t)} className="chip transition hover:border-accent/40 hover:bg-accent/[0.06] hover:text-accent">{t}</button>
+            ))}
+          </div>
+          {error && <div className="mt-4">{errorBox}</div>}
         </form>
+      )}
+
+      {!result && (
+        <section className="rise rise-2 space-y-4" aria-labelledby="explore-heading">
+          <div>
+            <h2 id="explore-heading" className="section-title">Explore what you can learn</h2>
+            <p className="mt-0.5 text-sm text-fg-muted">Pick a category to fill in the topic, then check it or make it more specific.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {CATEGORIES.map(({ title, text, icon: Icon, tone }) => {
+              const on = topic.trim() === title;
+              return (
+                <button
+                  key={title}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => pickCategory(title)}
+                  className={`group flex h-full items-start gap-3.5 rounded-xl border bg-surface p-4 text-left shadow-card transition duration-150 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lift focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/20 ${on ? 'border-accent ring-1 ring-accent/30' : 'border-line'}`}
+                >
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+                    <Icon size={19} strokeWidth={1.9} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="font-display text-[0.94rem] font-semibold text-fg">{title}</span>
+                      {on ? <Check size={16} className="shrink-0 text-accent" /> : <ArrowRight size={15} className="shrink-0 text-fg-subtle opacity-0 transition group-hover:translate-x-0.5 group-hover:text-accent group-hover:opacity-100" />}
+                    </span>
+                    <span className="mt-1 block text-[0.8125rem] leading-snug text-fg-muted">{text}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {result && (
@@ -237,6 +310,15 @@ export function CreateJourney() {
                   );
                 })}
               </div>
+            </div>
+            <div>
+              <label htmlFor="course-lang" className="field-label"><Languages size={13} className="mr-1 inline" />Course language</label>
+              <select id="course-lang" className="input" value={aiEnabled() ? language : 'English'} disabled={!aiEnabled() || loading} onChange={(e) => setLanguage(e.target.value)} aria-describedby="course-lang-hint">
+                {COURSE_LANGUAGES.map((l) => <option key={l}>{l}</option>)}
+              </select>
+              <span id="course-lang-hint" className="mt-1 block text-[11px] text-fg-subtle">
+                {aiEnabled() ? 'The lessons are written in this language. It is shown on your certificate.' : 'Lessons are in English while the AI teacher is off.'}
+              </span>
             </div>
             <div>
               <label htmlFor="desc" className="field-label">Focus (optional)</label>

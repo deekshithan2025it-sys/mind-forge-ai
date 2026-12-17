@@ -301,7 +301,7 @@ export function FinalPage() {
         <section className="relative overflow-hidden rounded-2xl border border-accent/40 bg-surface p-8 text-center shadow-glow">
           <span className="pop-in mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-accent text-on-accent"><Award size={30} /></span>
           <div className="display mt-4 text-3xl">Certificate earned</div>
-          <p className="mt-1 text-fg-muted">You completed every lesson with more than half the total marks.</p>
+          <p className="mt-1 text-fg-muted">You completed every lesson with at least 50% of the total marks.</p>
           <Link className="btn mt-5 !px-6 !py-3" to={`/certificates/${j.id}`}>View certificate</Link>
         </section>
       )}
@@ -310,7 +310,7 @@ export function FinalPage() {
         <section className="card space-y-3 !border-warning/40">
           <div className="flex items-center gap-2 font-semibold text-fg"><Wrench size={18} className="text-warning" />Not yet eligible for a certificate</div>
           <p className="text-sm text-fg-muted">
-            Total marks must exceed 50% of 200. You can still resubmit within your limits. When you are done, finish this attempt. Finishing closes it, and you will need to re-enroll.
+            Total marks must reach at least 50% of the maximum. You can still resubmit within your limits. When you are done, finish this attempt. Finishing closes it, and you will need to re-enroll.
           </p>
           <button
             className="btn-danger"

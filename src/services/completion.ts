@@ -44,12 +44,17 @@ export function journeyProgress(journey: Journey) {
   return { done, count, pct: Math.round((done / count) * 100) };
 }
 
-// Certificates are only for certified tracks, and need every lesson done,
-// the final taken, and total marks above 50% of the maximum.
+// Minimum overall percentage for a certificate (50% or more): the lowest grade (D) on the backend's scale.
+export const CERTIFICATE_THRESHOLD = 50;
+
+// Certificates are only for certified tracks, and need every lesson done, the final taken, and at
+// least 50% of the total marks. This mirrors app/services/certificates.py exactly (whole-number
+// comparison, no rounding) so counts across the app agree with the backend. The grade itself is
+// never calculated here: it always comes from the backend (journey.certificate.grade).
 export function journeyCertificateEligible(journey: Journey): boolean {
   if (journey.certified === false) return false;
   const m = journeyMarks(journey);
-  return journeyCompleted(journey) && m.total * 2 > m.max;
+  return journeyCompleted(journey) && m.max > 0 && m.total * 100 >= CERTIFICATE_THRESHOLD * m.max;
 }
 
 // True when the final has been submitted but the journey does not qualify.

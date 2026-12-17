@@ -109,7 +109,7 @@ export function JourneyRoadmap() {
             <span className="text-[10px] font-bold uppercase tracking-widest text-fg-subtle">lessons</span>
           </Ring>
         </div>
-        <p className="relative mt-6 text-xs text-fg-subtle">A certificate is issued when every lesson is completed and total marks exceed 50%.</p>
+        <p className="relative mt-6 text-xs text-fg-subtle">A certificate is issued when every lesson is completed with at least 50% of the total marks.</p>
       </section>
 
       {journey.closed && (
