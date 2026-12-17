@@ -53,8 +53,9 @@ function load(): AppState {
       ...EMPTY,
       ...saved,
       accounts: (saved.accounts ?? []).map(withoutPassword),
-      settings: { ...DEFAULT_SETTINGS, ...saved.settings },
-      preferences: { ...DEFAULT_PREFERENCES, ...saved.preferences },
+      // Signed out (or opened for the first time): English, normal text and the default display.
+      settings: saved.session ? { ...DEFAULT_SETTINGS, ...saved.settings } : DEFAULT_SETTINGS,
+      preferences: saved.session ? { ...DEFAULT_PREFERENCES, ...saved.preferences } : DEFAULT_PREFERENCES,
     };
   } catch {
     return EMPTY;

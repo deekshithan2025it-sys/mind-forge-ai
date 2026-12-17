@@ -81,10 +81,21 @@ export async function register(name: string, email: string, password: string): P
   await loadRemoteData();
 }
 
-// Clears the sign-in and this user's data from the browser. Device settings stay.
+// Clears the sign-in and this user's data from the browser. Language, text size and display
+// go back to the defaults (English, normal text), so the next person starts fresh; the user's
+// own choices are kept on the server and come back when they sign in again.
 export function signOut(): void {
   setToken(null);
-  setState((s) => ({ ...s, session: null, accounts: [], journeys: [], reminders: [], interviews: [] }));
+  setState((s) => ({
+    ...s,
+    session: null,
+    accounts: [],
+    journeys: [],
+    reminders: [],
+    interviews: [],
+    settings: DEFAULT_SETTINGS,
+    preferences: DEFAULT_PREFERENCES,
+  }));
 }
 
 export async function updateProfile(patch: { name: string; country: string; mobile: string; dob: string; gender: string }): Promise<void> {

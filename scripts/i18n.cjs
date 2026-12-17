@@ -19,7 +19,9 @@ const QUESTIONS = path.resolve(FRONT, '../backend/app/data/questions.json');
 const LANGS = { Tamil: 'ta', Hindi: 'hi', Malayalam: 'ml', Telugu: 'te', French: 'fr' };
 const KEEP = new Set(['Mind Forge', 'Mind Forge AI Academy', 'MindForge AI', 'MindForge', 'Nova', 'Valkyrie', 'Python', 'SQL', 'AI', 'English', 'ApiError',
   // shown as they are in every language
-  'Français (French)', 'px', 'Q{0} ·', 'Q{0} · {1}/10', 'const answer = await listen();', '. Task feedback: {0}']);
+  'Français (French)', 'px', 'Q{0} ·', 'Q{0} · {1}/10', 'const answer = await listen();', '. Task feedback: {0}',
+  // the suggested file name of a downloaded certificate
+  'Mind Forge AI Certificate - {0} - {1}']);
 const found = new Map(); // text -> first file
 
 const SKIP_ATTRS = new Set(['className', 'key', 'to', 'href', 'type', 'id', 'name', 'role', 'htmlFor', 'src', 'value', 'd', 'viewBox', 'fill', 'stroke', 'path', 'element', 'accept', 'autoComplete', 'inputMode', 'target', 'rel', 'method', 'lang', 'dir', 'download', 'pattern', 'size', 'strokeWidth', 'mode', 'variant', 'tone', 'kind', 'as', 'icon', 'color', 'style', 'sizes']);
@@ -39,7 +41,8 @@ function looksLikeUi(s, onScreen) {
   if (!hasLetters(s.replace(/\{\d+\}/g, ""))) return false;
   if (KEEP.has(s)) return false; // names that stay as they are
   if (/(sans-serif|serif|monospace)$|^M[\d .]|prefers-|^\.[a-z]+,/.test(s)) return false; // fonts, SVG paths, CSS
-  if (/^(translate\(|xMid|Bearer )|^[a-z]+,[a-z]+,/.test(s)) return false; // SVG transforms, headers, selectors
+  if (/^(translate\(|rotate\(|scale\(|xMid|Bearer )|^[a-z]+,[a-z]+,/.test(s)) return false; // SVG transforms, headers, selectors
+  if (/^#[0-9a-f]{3,8}$/i.test(s)) return false; // colours
   const words = s.split(' ').filter((w) => !/^\{\d+\}$/.test(w));
   // Tailwind class lists: lowercase tokens, several with - or :
   if (words.length > 1 && words.every((w) => /^[!a-z0-9\-:/[\].%#_]+$/.test(w)) && words.some((w) => /[-:]/.test(w))) return false;
@@ -107,7 +110,19 @@ function jsxSentence(children) {
   return hasText && n > 0 ? out : null;
 }
 
+// An element always marked data-no-translate is shown as it is, with everything inside it.
+// (One marked only sometimes, data-no-translate={cond ? true : undefined}, is still read.)
+function noTranslate(node) {
+  const el = ts.isJsxElement(node) ? node.openingElement : ts.isJsxSelfClosingElement(node) ? node : null;
+  return !!el && el.attributes.properties.some((a) => {
+    if (!ts.isJsxAttribute(a) || a.name.getText() !== 'data-no-translate') return false;
+    const v = a.initializer;
+    return !v || ts.isStringLiteral(v) || (ts.isJsxExpression(v) && v.expression?.kind === ts.SyntaxKind.TrueKeyword);
+  });
+}
+
 function visit(node, file) {
+  if (noTranslate(node)) return;
   if (ts.isJsxText(node)) add(node.text, file, true);
   else if ((ts.isJsxElement(node) || ts.isJsxFragment(node)) && node.children.length) {
     const s = jsxSentence(node.children);

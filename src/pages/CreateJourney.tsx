@@ -368,7 +368,7 @@ export function CreateJourney() {
             <div>
               <label htmlFor="course-lang" className="field-label"><Languages size={13} className="mr-1 inline" />Course language</label>
               <select id="course-lang" className="input" value={aiEnabled() ? language : 'English'} disabled={!aiEnabled() || loading} onChange={(e) => setLanguage(e.target.value)} aria-describedby="course-lang-hint">
-                {COURSE_LANGUAGES.map((l) => <option key={l}>{l}</option>)}
+                {COURSE_LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
               <span id="course-lang-hint" className="mt-1 block text-[11px] text-fg-subtle">
                 {aiEnabled() ? 'The lessons are written in this language. It is shown on your certificate.' : 'Lessons are in English while the AI teacher is off.'}

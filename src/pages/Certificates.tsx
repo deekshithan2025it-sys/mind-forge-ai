@@ -47,7 +47,8 @@ function issueDate(journey: Journey) {
   return new Date(latest || Date.now());
 }
 
-const GRADE_NOTE = `Grades: O (Outstanding) 95%+, A+ 90%+, A 80%+, B 70%+, C 60%+, D ${CERTIFICATE_THRESHOLD}%+.`;
+// One sentence pattern with numbers only, so the translation files can match it.
+const CERTIFICATE_RULE = `A certificate is issued for a whole certified journey: every lesson completed, with at least ${CERTIFICATE_THRESHOLD}% of the total marks. Grades: O (Outstanding) 95%+, A+ 90%+, A 80%+, B 70%+, C 60%+, D ${CERTIFICATE_THRESHOLD}%+.`;
 
 export function Certificates() {
   const state = useAppState();
@@ -66,7 +67,7 @@ export function Certificates() {
         eyebrow="Achievements"
         icon={Medal}
         title={<>Your <span className="text-gradient">certificates</span></>}
-        description={`A certificate is issued for a whole certified journey: every lesson completed, with at least ${CERTIFICATE_THRESHOLD}% of the total marks. ${GRADE_NOTE}`}
+        description={CERTIFICATE_RULE}
         actions={<span className="chip-accent !px-4 !py-2 !text-sm"><Award size={16} />{earned.length} earned</span>}
       />
 
@@ -95,7 +96,7 @@ export function Certificates() {
                 <div className="relative flex h-full flex-col p-6 pl-8 pt-24 text-[#102B50]">
                   <span className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#64748B]">Certificate of completion</span>
                   <div className="mt-1.5 font-display text-xl font-bold leading-tight">{j.topic}</div>
-                  <div className="mt-1 text-xs font-medium text-[#64748B]">{j.difficulty} · {j.steps.length} lessons · Completion 100%</div>
+                  <div className="mt-1 text-xs font-medium text-[#64748B]">{j.difficulty} · {`${j.steps.length} lessons · Completion 100%`}</div>
                   <div className="mt-5 flex items-end justify-between">
                     <span className="inline-flex items-center gap-2 rounded-lg bg-[#102B50] px-3 py-1.5 text-white">
                       <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#67E8F9]">Grade</span>
@@ -228,7 +229,7 @@ function BrandIcon({ size }: { size: number }) {
 /** Academy seal. It carries the certificate number; it is not a substitute for online verification. */
 function Seal({ certNo }: { certNo: string }) {
   return (
-    <svg width="128" height="128" viewBox="0 0 128 128" aria-hidden="true">
+    <svg width="128" height="128" viewBox="0 0 128 128" aria-hidden="true" data-no-translate>
       <defs>
         <path id="seal-ring" d="M64,64 m-47,0 a47,47 0 1,1 94,0 a47,47 0 1,1 -94,0" />
       </defs>
@@ -274,7 +275,9 @@ function CertificateDocument({ name, journey, grade, issued, certNo }: { name: s
   );
 
   return (
-    <div style={{ position: 'relative', width: W, height: H, overflow: 'hidden', fontFamily: SANS, color: C.navy, background: '#fff' }}>
+    // The certificate itself stays in English in every interface language: it is a formal document,
+    // and its fixed layout (wide letter spacing) does not suit translated text.
+    <div data-no-translate style={{ position: 'relative', width: W, height: H, overflow: 'hidden', fontFamily: SANS, color: C.navy, background: '#fff' }}>
       <Corners />
       <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
         {/* Academy */}
