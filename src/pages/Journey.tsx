@@ -36,6 +36,7 @@ import { replyTo, updateLearnerNotes } from '../services/tutor';
 import { Markdown } from '../components/Markdown';
 import { CopyButton } from '../components/CopyButton';
 import { SourceList } from '../components/SourceList';
+import { VoiceButton } from '../components/VoiceButton';
 import { marksOf } from '../services/marks';
 import { canResubmit, journeyBadge, journeyCertificateEligible, journeyMarks, journeyProgress } from '../services/completion';
 import { lessonSpeechText, speakText, stopReading } from '../services/speech';
@@ -254,7 +255,7 @@ export function StepWorkspace() {
       setSpeaking(false);
       return;
     }
-    setSpeaking(speakText(lessonSpeechText(lessonForSpeech), () => setSpeaking(false), preferences.readAloudAccent));
+    setSpeaking(speakText(lessonSpeechText(lessonForSpeech), () => setSpeaking(false), preferences.readAloudAccent, lessonForSpeech.language));
   }
   const j = journey;
   const total = j.steps.length;
@@ -525,6 +526,7 @@ export function StepWorkspace() {
                 onKeyDown={onQuestionKey}
                 maxLength={8000}
               />
+              <VoiceButton value={question} onChange={setQuestion} stop={thinking} />
               {thinking ? (
                 <button className="btn-ember !px-4" type="button" aria-label="Stop" title="Stop" onClick={() => stopRef.current?.abort()}>
                   <Square size={16} className="fill-current" />

@@ -3,6 +3,7 @@ import { RotateCcw, Send, Square } from 'lucide-react';
 import { Markdown } from './Markdown';
 import { CopyButton } from './CopyButton';
 import { SourceList } from './SourceList';
+import { VoiceButton } from './VoiceButton';
 import { currentSession } from '../store';
 import { AI_BUSY_MESSAGE, askWithSources, retrievalQuery, type Retrieval } from '../services/rag';
 import type { LlmMessage } from '../services/llm';
@@ -185,6 +186,7 @@ export function AiChat({
           onKeyDown={onKey}
           maxLength={8000}
         />
+        <VoiceButton value={question} onChange={setQuestion} stop={streaming !== null} />
         {streaming !== null ? (
           <button className="btn-ember !px-4" type="button" aria-label="Stop" title="Stop" onClick={() => stopRef.current?.abort()}>
             <Square size={16} className="fill-current" />

@@ -6,6 +6,7 @@ import { accentStatus, speakText } from '../services/speech';
 import { speechLangFor } from '../services/language';
 import { PageHeader } from '../components/ui';
 import { LANGUAGE_OPTIONS } from '../services/translator';
+import { BuiltInVoicePanel } from '../components/VoicePanel';
 
 const FONT_SIZES = [14, 16, 18, 20];
 const FONT_TYPES: { value: FontFamilyKey; label: string }[] = [
@@ -74,11 +75,8 @@ export function Settings() {
   // In another language, lessons and the interviewer use a voice for that language instead of an English accent.
   const otherLanguage = settings.language !== 'English';
   const accent = accentStatus(otherLanguage ? speechLangFor(settings.language) : preferences.readAloudAccent);
-  const voiceMessage = otherLanguage
-    ? accent === 'none'
-      ? `This device has no ${settings.language} voice, so lessons may be read with another voice or not at all. ${settings.language} voices can be added in your system speech settings (Windows: Settings > Time & language > Speech > Add voices).`
-      : `Lessons, AI answers and the interviewer are read aloud in ${settings.language}.`
-    : ACCENT_MESSAGE[accent];
+  // In another language the voice panel below explains which voice is used (the device's or the built-in one).
+  const voiceMessage = otherLanguage ? 'Lessons, AI answers and the interviewer are read aloud in the chosen language.' : ACCENT_MESSAGE[accent];
 
   const themeButton = (value: UserPreferences['theme'], icon: JSX.Element, label: string, preview: string) => {
     const on = preferences.theme === value;
@@ -129,7 +127,8 @@ export function Settings() {
             <Play size={14} className="fill-current" />Preview
           </button>
         </div>
-        <p className={accent === 'none' || (!otherLanguage && accent !== 'exact') ? 'notice-warning !text-xs' : 'notice-accent !text-xs'}>{voiceMessage}</p>
+        <p className={!otherLanguage && accent !== 'exact' ? 'notice-warning !text-xs' : 'notice-accent !text-xs'}>{voiceMessage}</p>
+        <BuiltInVoicePanel language={settings.language} />
       </Group>
 
       <Group icon={Type} title="Language & text" hint="Interface language and reading comfort.">
@@ -155,7 +154,7 @@ export function Settings() {
         </div>
         {settings.language !== 'English' && (
           <p className="notice-accent !text-sm">
-            The app is shown in {settings.language}. Text is translated by AI the first time it appears, so a few words may stay in English for a moment. Code and what you write are not translated, and Nova answers in {settings.language}.
+            The app is shown in your chosen language using translations built into the app, so it works without the internet too. New journeys are written in this language, and Nova answers in it. Lessons written earlier in English, code and what you write stay as they are.
           </p>
         )}
         <div className="rounded-2xl border border-dashed border-line p-4">

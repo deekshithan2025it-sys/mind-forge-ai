@@ -47,7 +47,7 @@ export function HistoryPage() {
         icon={HistoryIcon}
         title="History"
         description="Your learning journeys by level, with completion and total marks for each."
-        actions={<span className="chip !px-4 !py-2 !text-sm">{all.length} {all.length === 1 ? 'journey' : 'journeys'}</span>}
+        actions={<span className="chip !px-4 !py-2 !text-sm">{all.length === 1 ? '1 journey' : `${all.length} journeys`}</span>}
       />
 
       <div className="rise rise-1 sticky top-16 z-30 lg:top-4">
@@ -83,7 +83,7 @@ export function HistoryPage() {
               <span className="hairline flex-1" />
             </div>
             {list.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-fg-subtle">No {level.toLowerCase()} journeys{q ? ' match your search' : ' yet'}.</p>
+              <p className="rounded-2xl border border-dashed border-line px-5 py-4 text-sm text-fg-subtle">{q ? 'No journeys at this level match your search.' : 'No journeys at this level yet.'}</p>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
                 {list.map((j) => {

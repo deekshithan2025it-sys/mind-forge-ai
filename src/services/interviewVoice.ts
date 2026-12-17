@@ -1,5 +1,5 @@
-import { translateTexts } from './translator';
-import { availableVoices, voiceFor } from './speech';
+import { translationReady } from './translator';
+import { afterVoicesLoad, availableVoices, canSpeak, playPieces, spokenPieces, stopAllSpeech } from './speech';
 import type { ReadAloudAccent } from '../types';
 
 // Voice for the mock interview, using the browser's built-in speech features (no AI call,
@@ -11,7 +11,7 @@ export const INTERVIEWER_NAME = 'Valkyrie';
 export function voiceSupport() {
   const w = window as unknown as Record<string, unknown>;
   return {
-    speech: 'speechSynthesis' in window,
+    speech: canSpeak(),
     listening: Boolean(w.SpeechRecognition || w.webkitSpeechRecognition),
   };
 }
@@ -33,51 +33,13 @@ export function femaleVoiceFor(lang: string): SpeechSynthesisVoice | undefined {
   return sameLanguage.find((voice) => norm(voice.lang) === norm(lang) && isFemale(voice)) ?? sameLanguage.find(isFemale);
 }
 
-// Chrome and Edge load voices asynchronously. Until they load the list is empty, so the
-// female voice cannot be chosen yet. Runs the callback once voices are available, or after 1s.
-function afterVoicesLoad(run: () => void): void {
-  if (window.speechSynthesis.getVoices().length > 0) {
-    run();
-    return;
-  }
-  let done = false;
-  const finish = () => {
-    if (done) return;
-    done = true;
-    window.speechSynthesis.removeEventListener("voiceschanged", finish);
-    run();
-  };
-  window.speechSynthesis.addEventListener("voiceschanged", finish);
-  setTimeout(finish, 1000);
-}
-
-// Adds a line to the speech queue. Unlike speech.speak(), it does not cancel lines already
-// queued, so a reaction is spoken before the next question.
-export function sayLine(text: string, lang: string, onEnd?: () => void, onStart?: () => void): void {
-  if (!('speechSynthesis' in window)) {
-    onEnd?.();
-    return;
-  }
-  afterVoicesLoad(() => {
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang;
-    const voice = femaleVoiceFor(lang) ?? voiceFor(lang);
-    if (voice) utterance.voice = voice;
-    utterance.onstart = () => onStart?.();
-    utterance.onend = () => onEnd?.();
-    // Cancelling the queue also raises an error. That is not a finished line, so it is ignored.
-    utterance.onerror = (e) => {
-      if (e.error !== "interrupted" && e.error !== "canceled") onEnd?.();
-    };
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
 export function stopSpeaking() {
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  stopAllSpeech();
 }
 
-export const questionLine = (number: number, text: string) => `Question ${number}. ${text}`;
+// The label is its own text, so the translation files can translate it on its own.
+const questionLabel = (number: number) => `Question ${number}.`;
+export const questionLine = (number: number, text: string) => `${questionLabel(number)} ${text}`;
 
 const SHORT = [
   'Thank you. Could you give a little more detail next time?',
@@ -199,13 +161,19 @@ export function startListening(opts: {
   };
 }
 
-// Speaks a line in the learner's language: it is translated first (from the translation cache when
-// possible). Lines are translated and queued in order, so a reaction is still spoken before the next question.
+// Speaks a line in the learner's language, using the translation files in the app (no connection
+// needed). English the files do not have is said with the English accent. Lines are queued in order,
+// so a reaction is still spoken before the next question.
 let lineQueue: Promise<void> = Promise.resolve();
 
-export function sayLineInLanguage(text: string, lang: string, onEnd?: () => void, onStart?: () => void): void {
+export function sayLineInLanguage(text: string, accent: string, onEnd?: () => void, onStart?: () => void): void {
   lineQueue = lineQueue
-    .then(() => translateTexts([text]))
-    .then(([spoken]) => sayLine(spoken, lang, onEnd, onStart))
-    .catch(() => sayLine(text, lang, onEnd, onStart));
+    .then(() => translationReady())
+    .then(() => new Promise<void>((loaded) => afterVoicesLoad(loaded)))
+    .then(() => {
+      const pieces = spokenPieces([text], accent);
+      if (pieces.length === 0) return onEnd?.();
+      playPieces(pieces, { onStart, onEnd, pickVoice: femaleVoiceFor, queue: true });
+    })
+    .catch(() => onEnd?.());
 }

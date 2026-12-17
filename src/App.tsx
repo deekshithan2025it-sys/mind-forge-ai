@@ -7,6 +7,7 @@ import { hasToken } from './services/api';
 import { loadRemoteData, signOut } from './services/session';
 import { setTranslationLanguage } from './services/translator';
 import { clearSyncError, reportSyncError, useSyncError } from './services/sync';
+import { VoiceStatusBanner } from './components/VoicePanel';
 import { SearchBox } from './components/SearchBox';
 import { ActiveTime } from './components/ActiveTime';
 import { Auth } from './pages/Auth';
@@ -172,6 +173,7 @@ function Shell({ children }: { children: ReactNode }) {
             <div key={location.pathname} className="page-enter">{children}</div>
           </div>
         </main>
+        <VoiceStatusBanner />
 
         {/* Mobile bottom tab bar */}
         <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t border-line bg-surface/95 px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur lg:hidden">
@@ -216,7 +218,7 @@ export default function App() {
     document.body.style.fontFamily = FONT_FAMILY[settings.fontFamily];
   }, [settings.fontSize, settings.fontFamily, preferences.theme, preferences.largeText]);
 
-  // Show the interface in the language chosen in Settings (translated by the AI on the server).
+  // Show the interface in the language chosen in Settings (from the translation files in the app; works offline).
   useEffect(() => {
     setTranslationLanguage(accountId && hasToken() ? settings.language : 'English');
   }, [settings.language, accountId]);

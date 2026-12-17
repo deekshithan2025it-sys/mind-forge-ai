@@ -1,10 +1,13 @@
-// Translates the whole interface into the language chosen in Settings, using the AI on the server.
+// Shows the whole interface in the language chosen in Settings, without the internet and without AI.
 //
-// It works on what is on screen: every visible text (and placeholder, title and aria-label) is
-// translated in place, and new text is translated as it appears. The English text is remembered,
-// so React can keep updating it and switching back to English restores it exactly.
-// Code, what the learner types, and anything marked data-no-translate are left as they are.
-import { api, hasToken } from './api';
+// The translations are files that ship with the app (src/i18n/<code>.json): English text -> translated
+// text. Each visible text (and placeholder, title and aria-label) is looked up there and replaced on
+// screen, and new text is translated as it appears. The English text is remembered, so React can keep
+// updating it and switching back to English restores it exactly.
+// Numbers are filled in: the entry "Lesson {0} of {1}" also translates "Lesson 3 of 10".
+// Code, what the learner types, and anything marked data-no-translate are left as they are. Text that
+// is not in the files (a lesson written in English, an email address) stays as it is.
+// To add new interface text to the files, see scripts/i18n.cjs.
 import { inLanguageScript } from './language';
 
 export const LANGUAGE_OPTIONS: { value: string; label: string; code: string }[] = [
@@ -16,16 +19,158 @@ export const LANGUAGE_OPTIONS: { value: string; label: string; code: string }[] 
   { value: 'French', label: 'Français (French)', code: 'fr' },
 ];
 
+type Dict = Record<string, string>;
+
+// Each language is its own file, loaded when it is chosen (the others follow quietly, so the
+// language can still be changed without a connection).
+const LOADERS: Record<string, () => Promise<{ default: Dict }>> = {
+  Tamil: () => import('../i18n/ta.json'),
+  Hindi: () => import('../i18n/hi.json'),
+  Malayalam: () => import('../i18n/ml.json'),
+  Telugu: () => import('../i18n/te.json'),
+  French: () => import('../i18n/fr.json'),
+};
+
 const SKIP = 'script,style,noscript,pre,code,textarea,input,select option:not([value]),[data-no-translate],[translate="no"],[contenteditable="true"]';
 const ATTRIBUTES = ['placeholder', 'title', 'aria-label'];
 const HAS_LETTERS = /\p{L}/u;
 const MAX_TEXT = 5000;
-const BATCH = 40;
-const MAX_IN_FLIGHT = 3;
-// A text the server could not translate is tried again a few times before it is left in English.
-const MAX_ATTEMPTS = 3;
-const RETRY_MS = 15_000;
-const CACHE_LIMIT = 5000;
+
+// ---- The translation files ----
+
+// An entry with its numbers taken out: "Lesson {0} of 10" -> shape "Lesson {#} of {#}", with the
+// parts {0} (a number filled in later) and "10" (a number that must match).
+interface Pattern {
+  parts: (number | string)[];
+  value: string;
+}
+interface Loaded {
+  exact: Map<string, string>;
+  patterns: Map<string, Pattern[]>;
+}
+const NUMBERS = /\{(\d+)\}|\d+(?:[.,]\d+)?/g;
+const loaded = new Map<string, Loaded>();
+const loading = new Map<string, Promise<Loaded | null>>();
+
+function shapeOf(text: string): { shape: string; parts: (number | string)[] } {
+  const parts: (number | string)[] = [];
+  const shape = text.replace(NUMBERS, (m, slot?: string) => {
+    parts.push(slot !== undefined ? Number(slot) : m);
+    return '{#}';
+  });
+  return { shape, parts };
+}
+
+function index(dict: Dict): Loaded {
+  const exact = new Map<string, string>();
+  const patterns = new Map<string, Pattern[]>();
+  for (const [english, translated] of Object.entries(dict)) {
+    if (!/\{\d+\}/.test(english)) exact.set(english, translated);
+    const { shape, parts } = shapeOf(english);
+    if (parts.length === 0) continue;
+    const list = patterns.get(shape) ?? [];
+    list.push({ parts, value: translated });
+    patterns.set(shape, list);
+  }
+  return { exact, patterns };
+}
+
+function loadLanguage(lang: string): Promise<Loaded | null> {
+  const ready = loaded.get(lang);
+  if (ready) return Promise.resolve(ready);
+  const loader = LOADERS[lang];
+  if (!loader) return Promise.resolve(null);
+  let pending = loading.get(lang);
+  if (!pending) {
+    pending = loader()
+      .then((m) => {
+        const l = index(m.default);
+        loaded.set(lang, l);
+        return l;
+      })
+      .catch(() => {
+        loading.delete(lang); // not downloaded yet (offline before it was ever loaded): try again later
+        return null;
+      });
+    loading.set(lang, pending);
+  }
+  return pending;
+}
+
+// Looks a whole text up, filling in its numbers. Undefined when it is not in the file.
+function lookupWhole(l: Loaded, text: string): string | undefined {
+  const found = l.exact.get(text);
+  if (found !== undefined) return found;
+  const { shape, parts } = shapeOf(text);
+  if (parts.length === 0) return undefined;
+  for (const p of l.patterns.get(shape) ?? []) {
+    if (p.parts.length !== parts.length) continue;
+    const slots: string[] = [];
+    const fits = p.parts.every((part, i) => {
+      if (typeof part === 'string') return part === parts[i];
+      slots[part] = String(parts[i]);
+      return true;
+    });
+    if (!fits) continue;
+    let ok = true;
+    const value = p.value.replace(/\{(\d+)\}/g, (m, n: string) => {
+      const v = slots[Number(n)];
+      if (v === undefined) ok = false;
+      return v ?? m;
+    });
+    if (ok) return value;
+  }
+  return undefined;
+}
+
+// A text made of several sentences ("Question 3. What is a compiler?") is translated sentence by
+// sentence when the whole of it is not in the file: the longest run of sentences found wins.
+function lookupSentences(l: Loaded, text: string): string | undefined {
+  const sentences = text.match(/[^.!?।]+[.!?।]+["')\]]*\s*|[^.!?।]+$/g);
+  if (!sentences || sentences.length < 2) return undefined;
+  const out: string[] = [];
+  let any = false;
+  for (let i = 0; i < sentences.length; ) {
+    let done = false;
+    for (let j = sentences.length; j > i; j--) {
+      const run = sentences.slice(i, j).join('').trim();
+      const hit = lookupWhole(l, run);
+      if (hit !== undefined) {
+        out.push(hit);
+        any = true;
+        i = j;
+        done = true;
+        break;
+      }
+    }
+    if (!done) {
+      out.push(sentences[i].trim());
+      i++;
+    }
+  }
+  return any ? out.join(' ') : undefined;
+}
+
+// The translation of a text into a language, or undefined when the file does not have it
+// (or the file is not loaded yet).
+export function translationOf(text: string, lang: string = language): string | undefined {
+  const core = text.trim();
+  if (lang === 'English' || !core) return undefined;
+  const l = loaded.get(lang);
+  if (!l) return undefined;
+  return lookupWhole(l, core) ?? lookupSentences(l, core);
+}
+
+// A text in the chosen language when the file has it, otherwise the text unchanged.
+export function translateText(text: string, lang: string = language): string {
+  return translationOf(text, lang) ?? text;
+}
+
+export function translationReady(lang: string = language): Promise<unknown> {
+  return lang === 'English' ? Promise.resolve() : loadLanguage(lang);
+}
+
+// ---- Translating the page ----
 
 // For each translated text node: its English text, and the value this translator last put there.
 interface Saved {
@@ -38,43 +183,9 @@ const touchedTexts = new Set<Text>();
 const touchedAttrs = new Set<Element>();
 
 let language = 'English';
-let cache = new Map<string, string>();
-const pending = new Set<string>();
-const requested = new Set<string>();
-const attempts = new Map<string, number>();
-let inFlight = 0;
 let observer: MutationObserver | null = null;
-let flushTimer: number | undefined;
 let passTimer: number | undefined;
-let pausedUntil = 0;
 const dirty = new Set<Node>();
-
-// v2: earlier versions could keep English text as if it were the translation, so their caches are dropped.
-const cacheKey = (lang: string) => `mindforge-translations-v2-${lang}`;
-const oldCacheKey = (lang: string) => `mindforge-translations-${lang}`;
-
-function loadCache(lang: string): Map<string, string> {
-  try {
-    localStorage.removeItem(oldCacheKey(lang));
-    return new Map(Object.entries(JSON.parse(localStorage.getItem(cacheKey(lang)) ?? '{}') as Record<string, string>));
-  } catch {
-    return new Map();
-  }
-}
-
-let saveTimer: number | undefined;
-function saveCache(): void {
-  window.clearTimeout(saveTimer);
-  const lang = language;
-  saveTimer = window.setTimeout(() => {
-    try {
-      const entries = Array.from(cache.entries()).slice(-CACHE_LIMIT);
-      localStorage.setItem(cacheKey(lang), JSON.stringify(Object.fromEntries(entries)));
-    } catch {
-      // Storage full: the server cache still makes translations quick.
-    }
-  }, 1000);
-}
 
 const translatable = (s: string) => s.trim().length > 0 && s.length <= MAX_TEXT && HAS_LETTERS.test(s);
 
@@ -82,16 +193,13 @@ function skipped(el: Element | null): boolean {
   return !el || el.closest(SKIP) !== null;
 }
 
-// The translation of a text, keeping its leading and trailing spaces; undefined if not known yet.
-function lookup(source: string): string | undefined {
+// The translation of a text, keeping its leading and trailing spaces; the text itself if not in the file.
+function lookup(source: string): string {
   const core = source.trim();
   // Text already in the language's own script (a lesson written in Tamil, an AI answer) stays as it is.
   if (!translatable(core) || inLanguageScript(core, language)) return source;
-  const found = cache.get(core);
-  if (found === undefined) {
-    if (!requested.has(core)) pending.add(core);
-    return undefined;
-  }
+  const found = translationOf(core);
+  if (found === undefined) return source;
   return source.slice(0, source.length - source.trimStart().length) + found + source.slice(source.trimEnd().length);
 }
 
@@ -122,18 +230,13 @@ function translateElementText(el: Element): void {
   if (onlyText && filled.length > 1) {
     const source = nodes.map(original).join('');
     const translated = lookup(source);
-    if (translated === undefined) {
-      nodes.forEach((n) => put(n, original(n)));
+    if (translated !== source) {
+      nodes.forEach((n, i) => put(n, i === 0 ? translated : ''));
       return;
     }
-    nodes.forEach((n, i) => put(n, i === 0 ? translated : ''));
-    return;
+    // Not in the file as one sentence: translate the pieces one by one below.
   }
-  for (const n of nodes) {
-    const source = original(n);
-    const translated = lookup(source);
-    put(n, translated ?? source);
-  }
+  for (const n of nodes) put(n, lookup(original(n)));
 }
 
 function translateAttributes(el: Element): void {
@@ -153,14 +256,14 @@ function translateAttributes(el: Element): void {
       rec = { orig: value, set: value };
       map.set(name, rec);
     }
-    const translated = lookup(rec.orig) ?? rec.orig;
+    const translated = lookup(rec.orig);
     rec.set = translated;
     if (value !== translated) el.setAttribute(name, translated);
   }
 }
 
 function translateTree(root: Node): void {
-  if (language === 'English') return;
+  if (language === 'English' || !loaded.has(language)) return;
   const start = root.nodeType === Node.ELEMENT_NODE ? (root as Element) : root.parentElement;
   if (!start) return;
   if (skipped(start)) {
@@ -179,7 +282,6 @@ function translateTree(root: Node): void {
   visit(start);
   translateAttributes(start);
   start.querySelectorAll(ATTRIBUTES.map((a) => `[${a}]`).join(',')).forEach(translateAttributes);
-  if (pending.size) scheduleFlush();
 }
 
 function schedulePass(): void {
@@ -187,70 +289,16 @@ function schedulePass(): void {
   passTimer = window.setTimeout(() => {
     const roots = Array.from(dirty);
     dirty.clear();
-    roots.forEach((r) => r.isConnected && translateTree(r));
-  }, 30);
-}
-
-function scheduleFlush(): void {
-  window.clearTimeout(flushTimer);
-  flushTimer = window.setTimeout(flush, 120);
-}
-
-// Sends the texts still waiting for a translation to the server, in batches.
-async function flush(): Promise<void> {
-  if (language === 'English' || !hasToken() || Date.now() < pausedUntil || pending.size === 0) return;
-  // A few small requests at once: the first parts of a page appear quickly while the rest follow.
-  if (inFlight >= MAX_IN_FLIGHT) return;
-  const lang = language;
-  const batch = Array.from(pending).slice(0, BATCH);
-  batch.forEach((t) => {
-    pending.delete(t);
-    requested.add(t);
-  });
-  inFlight++;
-  if (pending.size) scheduleFlush();
-  try {
-    const { translations, missing = [] } = await api.translate({ language: lang, texts: batch });
-    if (lang !== language) return;
-    // Texts the server could not translate this time are asked for again shortly, not kept in English.
-    const failed = new Set(missing);
-    const retry: string[] = [];
-    batch.forEach((t, i) => {
-      if (failed.has(i)) {
-        const tries = (attempts.get(t) ?? 0) + 1;
-        attempts.set(t, tries);
-        if (tries < MAX_ATTEMPTS) {
-          retry.push(t);
-          return;
-        }
+    for (const r of roots) {
+      if (!r.isConnected) continue;
+      try {
+        translateTree(r);
+      } catch (err) {
+        // One part of the page failing must not leave the rest untranslated.
+        console.error(err);
       }
-      cache.set(t, translations[i] ?? t);
-    });
-    if (retry.length) {
-      window.setTimeout(() => {
-        if (lang !== language) return;
-        retry.forEach((t) => {
-          requested.delete(t);
-          pending.add(t);
-        });
-        scheduleFlush();
-      }, RETRY_MS);
     }
-    saveCache();
-    dirty.add(document.body);
-    schedulePass();
-  } catch {
-    // AI unavailable or offline: try these texts again in a minute; the page stays in English meanwhile.
-    batch.forEach((t) => {
-      requested.delete(t);
-      pending.add(t);
-    });
-    pausedUntil = Date.now() + 60_000;
-    window.setTimeout(scheduleFlush, 60_000);
-  } finally {
-    inFlight--;
-    if (pending.size && Date.now() >= pausedUntil) scheduleFlush();
-  }
+  }, 30);
 }
 
 // Puts every translated text back into English.
@@ -270,28 +318,26 @@ function restoreEnglish(): void {
   touchedAttrs.clear();
 }
 
+let prefetched = false;
+// Fetches the other languages' files in the background once the app is running, so the language
+// can be changed later even without a connection.
+function prefetchOthers(): void {
+  if (prefetched) return;
+  prefetched = true;
+  window.setTimeout(() => Object.keys(LOADERS).forEach((lang) => void loadLanguage(lang)), 5000);
+}
+
 export function setTranslationLanguage(next: string): void {
   const option = LANGUAGE_OPTIONS.find((o) => o.value === next) ?? LANGUAGE_OPTIONS[0];
-  if (option.value === language) {
-    if (language !== 'English') {
-      // Signed in since the last call: translate anything that was waiting.
-      dirty.add(document.body);
-      schedulePass();
-    }
-    return;
-  }
+  if (option.value === language) return;
   observer?.disconnect();
   observer = null;
   restoreEnglish();
-  pending.clear();
-  requested.clear();
-  attempts.clear();
-  pausedUntil = 0;
   language = option.value;
   document.documentElement.lang = option.code;
   if (language === 'English') return;
 
-  cache = loadCache(language);
+  const lang = language;
   observer = new MutationObserver((mutations) => {
     for (const m of mutations) {
       if (m.type === 'childList') m.addedNodes.forEach((n) => dirty.add(n));
@@ -300,31 +346,12 @@ export function setTranslationLanguage(next: string): void {
     schedulePass();
   });
   observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
-  translateTree(document.body);
+  void loadLanguage(lang).then(() => {
+    if (lang === language) translateTree(document.body);
+  });
+  prefetchOthers();
 }
 
 export function currentTranslationLanguage(): string {
   return language;
-}
-
-// Translates texts into a language for use outside the page (for example reading aloud), using the
-// same caches as the page. Texts that cannot be translated right now come back unchanged.
-export async function translateTexts(texts: string[], target: string = language): Promise<string[]> {
-  if (target === 'English' || !hasToken()) return texts;
-  const local = target === language ? cache : loadCache(target);
-  const missing = Array.from(new Set(texts.map((t) => t.trim()).filter((t) => translatable(t) && !inLanguageScript(t, target) && !local.has(t))));
-  for (let i = 0; i < missing.length; i += BATCH) {
-    const batch = missing.slice(i, i + BATCH);
-    try {
-      const { translations, missing = [] } = await api.translate({ language: target, texts: batch });
-      const failed = new Set(missing);
-      batch.forEach((t, k) => {
-        if (!failed.has(k)) local.set(t, translations[k] ?? t);
-      });
-    } catch {
-      break;
-    }
-  }
-  if (target === language) saveCache();
-  return texts.map((t) => local.get(t.trim()) ?? t);
 }

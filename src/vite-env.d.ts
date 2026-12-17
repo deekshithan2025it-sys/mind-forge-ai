@@ -8,3 +8,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// The eSpeak NG phonemizer used by the built-in voices (an Emscripten module factory).
+declare module '@diffusionstudio/piper-wasm/build/piper_phonemize.js' {
+  const createPiperPhonemize: (options: Record<string, unknown>) => Promise<{ callMain(args: string[]): void }>;
+  export default createPiperPhonemize;
+}
