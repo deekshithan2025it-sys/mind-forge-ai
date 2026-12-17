@@ -78,7 +78,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
 
   function say(text: string, onEnd?: () => void) {
     addLine(text);
-    sayLineInLanguage(text, accent, () => {
+    sayLineInLanguage(text, preferences.readAloudAccent, () => {
       setSpeaking(false);
       onEnd?.();
     }, () => setSpeaking(true));
@@ -134,7 +134,7 @@ function SessionView({ record }: { record: InterviewRecord }) {
     const line = questionLine(index + 1, question.text);
     addLine(line);
     if (!voiceOn || !support.speech) return;
-    sayLineInLanguage(line, accent, () => {
+    sayLineInLanguage(line, preferences.readAloudAccent, () => {
       setSpeaking(false);
       if (token === tokenRef.current && support.listening) startAnswer(index);
     }, () => setSpeaking(true));

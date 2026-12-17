@@ -23,6 +23,12 @@ export function speechLangFor(language: string = currentLanguage()): string {
   return SPEECH[language] ?? 'en-US';
 }
 
+// The language a speech code belongs to: 'ta-IN' -> 'Tamil'. English accents give 'English'.
+export function languageOfSpeech(lang: string): string {
+  const base = lang.slice(0, 2).toLowerCase();
+  return Object.keys(SPEECH).find((l) => SPEECH[l].slice(0, 2) === base) ?? 'English';
+}
+
 // Unicode blocks of the Indian scripts offered in Settings.
 const SCRIPT: Record<string, RegExp> = {
   Tamil: /[஀-௿]/g,

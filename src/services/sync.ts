@@ -47,6 +47,9 @@ export function useSyncError(): string | null {
 }
 
 function failed(action: string, err: unknown): void {
+  // A lost sign-in is handled by signing out, so no save error is shown for it.
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return;
+  if (!hasToken()) return;
   setSyncError(err instanceof ApiError && err.status !== 0 ? `${action} ${err.message}` : `${action} Check your connection and try again.`);
 }
 
@@ -185,6 +188,8 @@ export function pushPreferences(prefs: StoredPreferences): void {
 
 // Adds the seconds of active use. Returns the server's total, or null if the save failed.
 export async function pushActivity(seconds: number): Promise<number | null> {
+  // Signed out (or the sign-in expired): there is nobody to save the time for.
+  if (!hasToken()) return null;
   try {
     const result = await api.postActivity(seconds);
     return result.activeSeconds;

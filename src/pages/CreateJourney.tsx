@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, ArrowRight, Award, BookOpen, Languages, BrainCircuit, Check, Code2, Compass, Cpu, FlaskConical, GraduationCap, Laptop, Loader2, Palette, Sparkles, Wand2 } from 'lucide-react';
-import { currentSession, setState } from '../store';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, Award, BookOpen, BrainCircuit, Check, Code2, Compass, Cpu, FlaskConical, GraduationCap, Languages, Laptop, Loader2, Palette, Sparkles, Wand2 } from 'lucide-react';
+import { currentSession, myJourneys, setState, useAppState } from '../store';
+import type { Journey } from '../types';
 import { ApiError } from '../services/api';
 import { createRemoteJourney } from '../services/sync';
 import { classifyTopic, taskFormatFor, type Classification } from '../services/classify';
@@ -31,6 +32,49 @@ const CATEGORIES = [
   { title: 'Science & Innovation', text: 'Explore scientific ideas and innovation.', icon: FlaskConical, tone: BLUE },
   { title: 'Career & Professional Skills', text: 'Develop useful professional skills.', icon: GraduationCap, tone: LAVENDER },
 ];
+
+// A course stream can be chosen once. To study it again the learner re-enrols from that journey.
+// The AI words the streams a little differently each time ("Build a chatbot with an LLM API" /
+// "Build a chatbot using LLM APIs"), so streams are compared by their main words, not letter for letter.
+const FILLER = new Set(['a', 'an', 'the', 'with', 'using', 'use', 'to', 'for', 'of', 'and', 'in', 'on', 'from', 'by', 'your', 'own', 'simple', 'basic', 'basics', 'introduction', 'intro']);
+
+function streamWords(name: string): Set<string> {
+  const words = name.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !FILLER.has(w));
+  // Rough word stems, so "chatbots"/"chatbot" and "building"/"build" count as the same word.
+  const stem = (w: string) => (w.length > 5 && w.endsWith('ing') ? w.slice(0, -3) : w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w);
+  return new Set(words.map(stem));
+}
+
+function sameStream(a: string, b: string): boolean {
+  const x = streamWords(a);
+  const y = streamWords(b);
+  if (x.size === 0 || y.size === 0) return false;
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared / (x.size + y.size - shared) >= 0.6;
+}
+
+function enrolledIn(journeys: Journey[], track: string): Journey | undefined {
+  if (!track.trim()) return undefined;
+  // Newest first, so the link goes to the latest attempt.
+  return [...journeys]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .find((j) => sameStream(j.track ?? j.topic, track));
+}
+
+function AlreadyChosen({ journey }: { journey: Journey }) {
+  return (
+    <p className="notice-accent page-enter" role="status">
+      <AlertCircle size={16} className="mt-0.5 shrink-0" />
+      <span>
+        You have already chosen <strong>{journey.track ?? journey.topic}</strong>, so it cannot be chosen again.{' '}
+        <Link to={`/journeys/${journey.id}`} className="font-semibold text-accent underline">
+          {journey.closed ? 'Open it to re-enrol' : 'Continue that journey'}
+        </Link>
+        {' '}or choose a different stream.
+      </span>
+    </p>
+  );
+}
 
 function Steps({ at }: { at: number }) {
   const labels = ['Choose a topic', 'Shape your path', 'Forge the journey'];
@@ -72,6 +116,7 @@ export function CreateJourney() {
     topicInput.current?.focus({ preventScroll: true });
     topicInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+  const journeys = myJourneys(useAppState());
 
   async function check(e: FormEvent) {
     e.preventDefault();
@@ -81,7 +126,8 @@ export function CreateJourney() {
     try {
       const c = await classifyTopic(topic.trim());
       setResult(c);
-      setChoice(c.angles[0]?.title ?? '');
+      // Pre-select the first stream the learner has not chosen yet.
+      setChoice((c.angles.find((a) => !enrolledIn(journeys, a.title)) ?? c.angles[0])?.title ?? '');
     } catch {
       setError('Could not check this topic. Please try again.');
     } finally {
@@ -91,6 +137,8 @@ export function CreateJourney() {
 
   async function create(track: string, certified: boolean) {
     if (!result) return;
+    const existing = enrolledIn(journeys, track);
+    if (existing) return setError(`You have already chosen ${existing.track ?? existing.topic}. Choose a different stream.`);
     setLoading(true);
     setError('');
     try {
@@ -125,6 +173,9 @@ export function CreateJourney() {
   }
 
   const BucketIcon = result ? BUCKET_ICON[result.bucket] : Compass;
+  // The stream the buttons below would start, and the journey that already uses it, if any.
+  const pickedTrack = result?.bucket === 'subject' ? choice : topic.trim();
+  const taken = result ? enrolledIn(journeys, pickedTrack) : undefined;
   const errorBox = error && (
     <p className="notice-danger page-enter" role="alert"><AlertCircle size={16} className="mt-0.5 shrink-0" />{error}</p>
   );
@@ -229,13 +280,15 @@ export function CreateJourney() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   {result.angles.map((a) => {
                     const on = choice === a.title;
+                    const chosen = enrolledIn(journeys, a.title);
                     return (
-                      <label key={a.title} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 transition ${on ? 'border-accent bg-accent/10 shadow-glow' : 'border-line hover:border-accent/40 hover:bg-surface-2/60'}`}>
-                        <input type="radio" name="track" className="sr-only" checked={on} onChange={() => setChoice(a.title)} />
+                      <label key={a.title} title={chosen ? 'Already chosen' : undefined} className={`flex items-center gap-3 rounded-2xl border p-4 transition ${chosen ? 'cursor-not-allowed border-line opacity-50' : on ? 'cursor-pointer border-accent bg-accent/10 shadow-glow' : 'cursor-pointer border-line hover:border-accent/40 hover:bg-surface-2/60'}`}>
+                        <input type="radio" name="track" className="sr-only" checked={on && !chosen} disabled={!!chosen} onChange={() => setChoice(a.title)} />
                         <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${on ? 'border-accent bg-accent' : 'border-line'}`}>
                           {on && <Check size={11} strokeWidth={4} className="text-on-accent" />}
                         </span>
-                        <span className="text-sm font-semibold text-fg">{a.title}</span>
+                        <span className="min-w-0 flex-1 text-sm font-semibold text-fg">{a.title}</span>
+                        {chosen && <span className="chip shrink-0 !text-[10px]">Already chosen</span>}
                       </label>
                     );
                   })}
@@ -243,6 +296,7 @@ export function CreateJourney() {
               </fieldset>
             )}
 
+            {taken && !loading && <AlreadyChosen journey={taken} />}
             {errorBox}
 
             {loading && (
@@ -261,22 +315,22 @@ export function CreateJourney() {
             <div className="flex flex-wrap gap-3 border-t border-line/60 pt-6">
               {result.bucket === 'skill' && (
                 <>
-                  <button className="btn !py-3" disabled={loading} onClick={() => create(topic.trim(), true)}>
+                  <button className="btn !py-3" disabled={loading || !!taken} onClick={() => create(topic.trim(), true)}>
                     <Award size={16} />Start certified journey
                   </button>
-                  <button className="btn-secondary !py-3" disabled={loading} onClick={() => create(topic.trim(), false)}>Knowledge track (no certificate)</button>
+                  <button className="btn-secondary !py-3" disabled={loading || !!taken} onClick={() => create(topic.trim(), false)}>Knowledge track (no certificate)</button>
                 </>
               )}
               {result.bucket === 'subject' && (
                 <>
-                  <button className="btn !py-3" disabled={loading || !choice} onClick={() => create(choice, true)}>
+                  <button className="btn !py-3" disabled={loading || !choice || !!taken} onClick={() => create(choice, true)}>
                     <Award size={16} />Start certified track
                   </button>
-                  <button className="btn-secondary !py-3" disabled={loading || !choice} onClick={() => create(choice, false)}>Knowledge track (no certificate)</button>
+                  <button className="btn-secondary !py-3" disabled={loading || !choice || !!taken} onClick={() => create(choice, false)}>Knowledge track (no certificate)</button>
                 </>
               )}
               {result.bucket === 'object' && (
-                <button className="btn !py-3" disabled={loading} onClick={() => create(topic.trim(), false)}>
+                <button className="btn !py-3" disabled={loading || !!taken} onClick={() => create(topic.trim(), false)}>
                   <BookOpen size={16} />Start knowledge track (no certificate)
                 </button>
               )}

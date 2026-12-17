@@ -186,7 +186,7 @@ function ProfileForm({ acc }: { acc: Account }) {
             <label className="field-label" htmlFor="p-gender">Gender</label>
             <select id="p-gender" className="input" value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
               <option value="">Select</option>
-              {GENDERS.map((g) => <option key={g}>{g}</option>)}
+              {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
             </select>
           </div>
           <div className="md:col-span-2">
