@@ -66,7 +66,7 @@ Classify it as one of:
 - "subject": a broad field such as artificial intelligence or marketing, with practical tracks
 - "object": a physical or non-practical thing such as a laptop or a phone, taught as knowledge only
 Return JSON only: {"bucket": "skill|subject|object", "note": "one short sentence for the learner", "angles": [{"title": "..."}]}
-For "subject", give 4 or 5 specific practical tracks (for example "Build a chatbot"). For "skill" and "object", return an empty angles array.`;
+For "subject", give 4 or 5 specific practical tracks (for example "Build a chatbot"), each title at most 60 characters. For "skill" and "object", return an empty angles array.`;
   const raw = await askTeacher('You classify learning topics for a practical course platform. Respond with valid JSON only.', [{ role: 'user', content: prompt }], 500);
   const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) as { bucket: Bucket; note: string; angles: { title: string }[] };
   if (!['skill', 'subject', 'object'].includes(parsed.bucket) || typeof parsed.note !== 'string' || !Array.isArray(parsed.angles)) {

@@ -53,6 +53,19 @@ function sameStream(a: string, b: string): boolean {
   return shared / (x.size + y.size - shared) >= 0.6;
 }
 
+// The server keeps a stream name of up to 80 characters and a topic of up to 200.
+const TRACK_MAX = 80;
+const TOPIC_MAX = 200;
+
+/** Shortens a long stream name at a word boundary so the journey can be saved. */
+function fitTrack(name: string): string {
+  const s = name.replace(/\s+/g, ' ').trim();
+  if (s.length <= TRACK_MAX) return s;
+  const cut = s.slice(0, TRACK_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > TRACK_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—(]+$/, '')}…`;
+}
+
 function enrolledIn(journeys: Journey[], track: string): Journey | undefined {
   if (!track.trim()) return undefined;
   // Newest first, so the link goes to the latest attempt.
@@ -135,8 +148,9 @@ export function CreateJourney() {
     }
   }
 
-  async function create(track: string, certified: boolean) {
+  async function create(stream: string, certified: boolean) {
     if (!result) return;
+    const track = fitTrack(stream);
     const existing = enrolledIn(journeys, track);
     if (existing) return setError(`You have already chosen ${existing.track ?? existing.topic}. Choose a different stream.`);
     setLoading(true);
@@ -207,6 +221,7 @@ export function CreateJourney() {
                 className="input h-11 !border-accent/25 !py-0 !pl-10 text-[0.94rem] placeholder:text-[0.875rem] focus:!border-accent"
                 placeholder="e.g. Python, Artificial Intelligence, Laptop"
                 value={topic}
+                maxLength={TOPIC_MAX}
                 onChange={(e) => setTopic(e.target.value)}
               />
             </div>
