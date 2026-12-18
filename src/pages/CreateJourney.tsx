@@ -5,12 +5,13 @@ import { currentSession, myJourneys, setState, useAppState } from '../store';
 import type { Journey } from '../types';
 import { ApiError } from '../services/api';
 import { createRemoteJourney } from '../services/sync';
-import { classifyTopic, taskFormatFor, type Classification } from '../services/classify';
+import { classifyTopic, taskFormatFor, type Angle, type Classification } from '../services/classify';
 import { generateJourney } from '../services/simulatedAI';
 import { generateJourneyAI } from '../services/aiCurriculum';
 import { aiEnabled } from '../services/llm';
 import { COURSE_LANGUAGES } from '../services/languages';
 import { PageHeader } from '../components/ui';
+import { VoiceButton } from '../components/VoiceButton';
 
 const BUCKET_TITLE = { skill: 'Practical skill', subject: 'Broad subject', object: 'Physical object (knowledge track)' };
 const BUCKET_ICON = { skill: Wand2, subject: Compass, object: Cpu };
@@ -140,7 +141,7 @@ export function CreateJourney() {
       const c = await classifyTopic(topic.trim());
       setResult(c);
       // Pre-select the first stream the learner has not chosen yet.
-      setChoice((c.angles.find((a) => !enrolledIn(journeys, a.title)) ?? c.angles[0])?.title ?? '');
+      setChoice((c.angles.find((a) => !enrolledIn(journeys, a.label) && !enrolledIn(journeys, a.title)) ?? c.angles[0])?.title ?? '');
     } catch {
       setError('Could not check this topic. Please try again.');
     } finally {
@@ -148,32 +149,35 @@ export function CreateJourney() {
     }
   }
 
-  async function create(stream: string, certified: boolean) {
+  // stream: the topic itself (skill or object), or the chosen stream (English title and the label shown).
+  async function create(stream: string | Angle, certified: boolean) {
     if (!result) return;
-    const track = fitTrack(stream);
-    const existing = enrolledIn(journeys, track);
+    const english = typeof stream === 'string' ? stream : stream.title;
+    // The journey keeps the stream as the learner saw it, in their language.
+    const track = fitTrack(typeof stream === 'string' ? stream : stream.label);
+    const existing = enrolledIn(journeys, track) ?? enrolledIn(journeys, english);
     if (existing) return setError(`You have already chosen ${existing.track ?? existing.topic}. Choose a different stream.`);
     setLoading(true);
     setError('');
     try {
       const subject = topic.trim();
-      const format = taskFormatFor(subject, result.bucket, track);
-      const d = description.trim() || (track !== subject ? `Part of ${subject}` : '');
+      const format = taskFormatFor(subject, result.bucket, english);
+      const d = description.trim() || (english !== subject ? `Part of ${subject}` : '');
       // Record the language the lessons were actually written in. The built-in lessons (AI off, or a
       // lesson the AI could not write) are English, so a mix of languages is recorded as unknown.
       let journey;
       let taughtIn: string | undefined;
       if (aiEnabled()) {
-        const out = await generateJourneyAI(track, d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`), language);
+        const out = await generateJourneyAI(fitTrack(english), d, difficulty, format, subject, (n) => setProgress(`Writing lesson ${n} of 10 with the AI teacher...`), language);
         journey = out.journey;
         const total = journey.steps.length;
         taughtIn = out.fallbackLessons === 0 ? language : out.fallbackLessons === total || language === 'English' ? 'English' : undefined;
       } else {
-        journey = generateJourney(track, d, difficulty, format, subject);
+        journey = generateJourney(fitTrack(english), d, difficulty, format, subject);
         taughtIn = 'English';
       }
       const bucket = result.bucket;
-      const local = { ...journey, ownerEmail: currentSession() ?? '', bucket, track, certified, taskFormat: format, language: taughtIn };
+      const local = { ...journey, topic: track, ownerEmail: currentSession() ?? '', bucket, track, certified, taskFormat: format, language: taughtIn };
       // Save to the backend first, so the journey uses the id the server assigns.
       const saved = await createRemoteJourney(local);
       setState((s) => ({ ...s, journeys: [saved, ...s.journeys] }));
@@ -188,8 +192,9 @@ export function CreateJourney() {
 
   const BucketIcon = result ? BUCKET_ICON[result.bucket] : Compass;
   // The stream the buttons below would start, and the journey that already uses it, if any.
-  const pickedTrack = result?.bucket === 'subject' ? choice : topic.trim();
-  const taken = result ? enrolledIn(journeys, pickedTrack) : undefined;
+  const chosenAngle = result?.angles.find((a) => a.title === choice);
+  const pickedTrack = result?.bucket === 'subject' ? chosenAngle?.label ?? choice : topic.trim();
+  const taken = result ? enrolledIn(journeys, pickedTrack) ?? enrolledIn(journeys, result.bucket === 'subject' ? choice : '') : undefined;
   const errorBox = error && (
     <p className="notice-danger page-enter" role="alert"><AlertCircle size={16} className="mt-0.5 shrink-0" />{error}</p>
   );
@@ -218,12 +223,15 @@ export function CreateJourney() {
                 ref={topicInput}
                 id="topic"
                 autoFocus
-                className="input h-11 !border-accent/25 !py-0 !pl-10 text-[0.94rem] placeholder:text-[0.875rem] focus:!border-accent"
+                className="input h-11 !border-accent/25 !py-0 !pl-10 !pr-12 text-[0.94rem] placeholder:text-[0.875rem] focus:!border-accent"
                 placeholder="e.g. Python, Artificial Intelligence, Laptop"
                 value={topic}
                 maxLength={TOPIC_MAX}
                 onChange={(e) => setTopic(e.target.value)}
               />
+              <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                <VoiceButton value={topic} onChange={(t) => setTopic(t.slice(0, TOPIC_MAX))} stop={checking} disabled={checking} label="Speak your topic" compact />
+              </div>
             </div>
             <button type="submit" className="btn group h-11 shrink-0 !py-0 sm:px-5" disabled={checking}>
               {checking ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
@@ -295,14 +303,14 @@ export function CreateJourney() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   {result.angles.map((a) => {
                     const on = choice === a.title;
-                    const chosen = enrolledIn(journeys, a.title);
+                    const chosen = enrolledIn(journeys, a.label) ?? enrolledIn(journeys, a.title);
                     return (
                       <label key={a.title} title={chosen ? 'Already chosen' : undefined} className={`flex items-center gap-3 rounded-2xl border p-4 transition ${chosen ? 'cursor-not-allowed border-line opacity-50' : on ? 'cursor-pointer border-accent bg-accent/10 shadow-glow' : 'cursor-pointer border-line hover:border-accent/40 hover:bg-surface-2/60'}`}>
                         <input type="radio" name="track" className="sr-only" checked={on && !chosen} disabled={!!chosen} onChange={() => setChoice(a.title)} />
                         <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${on ? 'border-accent bg-accent' : 'border-line'}`}>
                           {on && <Check size={11} strokeWidth={4} className="text-on-accent" />}
                         </span>
-                        <span className="min-w-0 flex-1 text-sm font-semibold text-fg">{a.title}</span>
+                        <span className="min-w-0 flex-1 text-sm font-semibold text-fg">{a.label}</span>
                         {chosen && <span className="chip shrink-0 !text-[10px]">Already chosen</span>}
                       </label>
                     );
@@ -338,10 +346,10 @@ export function CreateJourney() {
               )}
               {result.bucket === 'subject' && (
                 <>
-                  <button className="btn !py-3" disabled={loading || !choice || !!taken} onClick={() => create(choice, true)}>
+                  <button className="btn !py-3" disabled={loading || !choice || !!taken} onClick={() => chosenAngle && create(chosenAngle, true)}>
                     <Award size={16} />Start certified track
                   </button>
-                  <button className="btn-secondary !py-3" disabled={loading || !choice || !!taken} onClick={() => create(choice, false)}>Knowledge track (no certificate)</button>
+                  <button className="btn-secondary !py-3" disabled={loading || !choice || !!taken} onClick={() => chosenAngle && create(chosenAngle, false)}>Knowledge track (no certificate)</button>
                 </>
               )}
               {result.bucket === 'object' && (

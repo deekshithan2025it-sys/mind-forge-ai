@@ -16,6 +16,8 @@ const SRC = path.join(FRONT, 'src');
 const I18N = path.join(SRC, 'i18n');
 // Interview questions come from the backend and are shown as they are (when the backend is checked out beside it).
 const QUESTIONS = path.resolve(FRONT, '../backend/app/data/questions.json');
+// Topic notes and streams shown on the New Journey page ({topic} becomes {0}).
+const CLASSIFIER = path.resolve(FRONT, '../backend/app/data/classifier.json');
 const LANGS = { Tamil: 'ta', Hindi: 'hi', Malayalam: 'ml', Telugu: 'te', French: 'fr' };
 const KEEP = new Set(['Mind Forge', 'Mind Forge AI Academy', 'MindForge AI', 'MindForge', 'Nova', 'Valkyrie', 'Python', 'SQL', 'AI', 'English', 'ApiError',
   // shown as they are in every language
@@ -157,6 +159,11 @@ function extract() {
     for (const q of JSON.parse(fs.readFileSync(QUESTIONS, 'utf8'))) {
       for (const v of [q.text, q.modelAnswer]) if (typeof v === 'string' && !found.has(clean(v))) found.set(clean(v), 'questions.json');
     }
+  }
+  if (fs.existsSync(CLASSIFIER)) {
+    const c = JSON.parse(fs.readFileSync(CLASSIFIER, 'utf8'));
+    for (const v of Object.values(c.messages ?? {})) if (typeof v === 'string') found.set(clean(v.replace(/\{topic\}/g, '{0}')), 'classifier.json');
+    for (const list of Object.values(c.subjectTracks ?? {})) for (const v of list) found.set(clean(v), 'classifier.json');
   }
   return [...found.keys()].sort();
 }
