@@ -14,12 +14,18 @@ export function VoiceButton({
   onChange,
   stop,
   disabled,
+  label = 'Speak your question',
+  compact = false,
 }: {
   value: string;
   onChange: (text: string) => void;
   // Listening ends when this becomes true (for example when the question is sent).
   stop?: boolean;
   disabled?: boolean;
+  // What the button does, read out and shown on hover ("Speak your topic").
+  label?: string;
+  // A smaller button that fits inside a text box.
+  compact?: boolean;
 }) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
@@ -86,10 +92,10 @@ export function VoiceButton({
     <span className="relative shrink-0">
       <button
         type="button"
-        className={listening ? 'btn-ember !px-4 animate-pulse' : 'btn-ghost !px-3'}
-        aria-label={listening ? 'Stop voice input' : 'Speak your question'}
+        className={`${listening ? 'btn-ember !px-4 animate-pulse' : 'btn-ghost !px-3'}${compact ? ' !h-8 !py-0 !px-2.5' : ''}`}
+        aria-label={listening ? 'Stop voice input' : label}
         aria-pressed={listening}
-        title={listening ? 'Listening... click to stop' : 'Speak your question'}
+        title={listening ? 'Listening... click to stop' : label}
         disabled={disabled && !listening}
         onClick={listening ? end : start}
       >
