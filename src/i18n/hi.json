@@ -847,6 +847,7 @@
  "The problem, the data and its limits, the baseline, the final model, metrics on held-out data, examples of failure, and what you would do next. Honest limitations build trust with readers.": "समस्या, डेटा और उसकी सीमाएँ, बेसलाइन, अंतिम मॉडल, होल्ड-आउट डेटा पर मेट्रिक्स, विफलता के उदाहरण, और आगे आप क्या करेंगे। ईमानदार सीमाएँ पाठकों का भरोसा बढ़ाती हैं।",
  "The question bank could not be loaded. Check your connection and try again.": "प्रश्न बैंक लोड नहीं हो सका। अपना कनेक्शन जाँचें और फिर से प्रयास करें।",
  "The quick brown fox learns step by step.": "चंचल भूरा लोमड़ी एक-एक कदम सीखता है।",
+ "The server is starting up. This can take up to two minutes after a quiet spell.": "सर्वर शुरू हो रहा है। कुछ समय तक उपयोग न होने के बाद इसमें दो मिनट तक लग सकते हैं।",
  "The time for this question ran out before you moved on.": "आगे बढ़ने से पहले इस प्रश्न का समय समाप्त हो गया।",
  "The training set is used to fit the model. The test set is kept separate and estimates how well the model performs on data it has not seen.": "प्रशिक्षण सेट (Training set) का उपयोग मॉडल को फिट करने के लिए किया जाता है। परीक्षण सेट (Test set) को अलग रखा जाता है और यह अनुमान लगाता है कि मॉडल उस डेटा पर कितना अच्छा प्रदर्शन करता है जिसे उसने नहीं देखा है।",
  "The two passwords do not match.": "दोनों पासवर्ड मेल नहीं खाते।",

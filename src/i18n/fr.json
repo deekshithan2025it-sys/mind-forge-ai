@@ -847,6 +847,7 @@
  "The problem, the data and its limits, the baseline, the final model, metrics on held-out data, examples of failure, and what you would do next. Honest limitations build trust with readers.": "Le problème, les données et leurs limites, la référence de départ (baseline), le modèle final, les métriques sur les données de test, des exemples d'échec, et ce que vous feriez ensuite. Des limites assumées renforcent la confiance des lecteurs.",
  "The question bank could not be loaded. Check your connection and try again.": "La banque de questions n'a pas pu être chargée. Vérifiez votre connexion et réessayez.",
  "The quick brown fox learns step by step.": "Le rapide renard brun apprend étape par étape.",
+ "The server is starting up. This can take up to two minutes after a quiet spell.": "Le serveur démarre. Cela peut prendre jusqu'à deux minutes après une période d'inactivité.",
  "The time for this question ran out before you moved on.": "Le temps alloué à cette question est écoulé avant que vous passiez à la suivante.",
  "The training set is used to fit the model. The test set is kept separate and estimates how well the model performs on data it has not seen.": "L'ensemble d'entraînement sert à ajuster le modèle. L'ensemble de test est conservé séparément et permet d'estimer les performances du modèle sur des données qu'il n'a pas vues.",
  "The two passwords do not match.": "Les deux mots de passe ne correspondent pas.",

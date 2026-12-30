@@ -847,6 +847,7 @@
  "The problem, the data and its limits, the baseline, the final model, metrics on held-out data, examples of failure, and what you would do next. Honest limitations build trust with readers.": "సమస్య, డేటా మరియు దాని పరిమితులు, బేస్‌లైన్ (Baseline), తుది మోడల్, విడిగా ఉంచిన డేటాపై మెట్రిక్స్ (Metrics), విఫలమైన ఉదాహరణలు, మరియు మీరు తదుపరిగా ఏం చేస్తారనేది. నిజమైన పరిమితులు పాఠకులతో నమ్మకాన్ని నిర్మిస్తాయి.",
  "The question bank could not be loaded. Check your connection and try again.": "ప్రశ్నల బ్యాంకును లోడ్ చేయలేకపోయాం. మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
  "The quick brown fox learns step by step.": "త్వరిత గోధుమ నక్క దశలవారీగా నేర్చుకుంటుంది.",
+ "The server is starting up. This can take up to two minutes after a quiet spell.": "సర్వర్ ప్రారంభమవుతోంది. కొంతసేపు ఉపయోగించకపోతే దీనికి రెండు నిమిషాల వరకు పట్టవచ్చు.",
  "The time for this question ran out before you moved on.": "మీరు తదుపరికి మారక ముందు ఈ ప్రశ్నకు నిర్దేశించిన సమయం ముగిసింది.",
  "The training set is used to fit the model. The test set is kept separate and estimates how well the model performs on data it has not seen.": "శిక్షణ సెట్ (training set) ను మోడల్‌ను అమర్చడానికి ఉపయోగిస్తారు. పరీక్ష సెట్‌ను (test set) వేరుగా ఉంచి, మోడల్ ఇంకా చూడని డేటాపై ఎంత బాగా పనిచేస్తుందో అంచనా వేయడానికి ఉపయోగిస్తారు.",
  "The two passwords do not match.": "రెండు పాస్‌వర్డ్‌లు సరిపోలలేదు.",

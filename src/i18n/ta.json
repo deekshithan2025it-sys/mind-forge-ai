@@ -847,6 +847,7 @@
  "The problem, the data and its limits, the baseline, the final model, metrics on held-out data, examples of failure, and what you would do next. Honest limitations build trust with readers.": "பிரச்சினை, தரவு மற்றும் அதன் வரம்புகள், அடிப்படைக் கோடு (baseline), இறுதி மாதிரி, ஒதுக்கப்பட்ட தரவில் அளவீடுகள், தோல்வி உதாரணங்கள், அடுத்து நீங்கள் என்ன செய்வீர்கள் என்பன. நேர்மையான வரம்புகள் வாசகர்களுடன் நம்பிக்கையை உருவாக்குகின்றன.",
  "The question bank could not be loaded. Check your connection and try again.": "கேள்வி வங்கியை ஏற்ற முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
  "The quick brown fox learns step by step.": "விரைவான பழுப்பு நரி படிப்படியாகக் கற்கிறது.",
+ "The server is starting up. This can take up to two minutes after a quiet spell.": "சர்வர் தொடங்கிக்கொண்டிருக்கிறது. சிறிது நேரம் பயன்படுத்தப்படாமல் இருந்தால் இதற்கு இரண்டு நிமிடங்கள் வரை ஆகலாம்.",
  "The time for this question ran out before you moved on.": "நீங்கள் தொடர்வதற்கு முன்பே இந்தக் கேள்விக்கான நேரம் முடிந்தது.",
  "The training set is used to fit the model. The test set is kept separate and estimates how well the model performs on data it has not seen.": "பயிற்சி தொகுப்பு (training set) மாதிரியைப் பொருத்தப் பயன்படுகிறது. சோதனைத் தொகுப்பு (test set) தனித்தமாக வைக்கப்பட்டு, மாதிரி பார்த்திராத தரவில் எவ்வளவு நன்றாகச் செயல்படுகிறது என்பதை மதிப்பிடுகிறது.",
  "The two passwords do not match.": "இரண்டு கடவுச்சொற்களும் பொருந்தவில்லை.",

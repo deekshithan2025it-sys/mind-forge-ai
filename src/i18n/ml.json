@@ -847,6 +847,7 @@
  "The problem, the data and its limits, the baseline, the final model, metrics on held-out data, examples of failure, and what you would do next. Honest limitations build trust with readers.": "പ്രശ്നം, അതിന്റെ പരിധികളോടെയുള്ള ഡാറ്റ, ബേസ്‌ലൈൻ (baseline), അന്തിമ മോഡൽ, വേർതിരിച്ചെടുത്ത ഡാറ്റയിലെ (held-out data) മെട്രിക്സ്, പരാജയത്തിന്റെ ഉദാഹരണങ്ങൾ, അടുത്തതായി നിങ്ങൾ ചെയ്യാൻ ഉദ്ദേശിക്കുന്നത് — ഇവയെല്ലാം. സത്യസന്ധമായ പരിമിതികൾ വായനക്കാരുമായി വിശ്വാസം നിർമ്മിക്കുന്നു.",
  "The question bank could not be loaded. Check your connection and try again.": "ചോദ്യബാങ്കിൽ ലോഡ് ചെയ്യാനായില്ല. നിങ്ങളുടെ കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
  "The quick brown fox learns step by step.": "വേഗത്തിലുള്ള തവിട്ടുനായ്മാruz പടിപടിയായി പഠിക്കുന്നു.",
+ "The server is starting up. This can take up to two minutes after a quiet spell.": "സെർവർ ആരംഭിക്കുകയാണ്. കുറച്ചുനേരം ഉപയോഗിക്കാതിരുന്നാൽ ഇതിന് രണ്ട് മിനിറ്റ് വരെ എടുത്തേക്കാം.",
  "The time for this question ran out before you moved on.": "നിങ്ങൾ അടുത്തതിലേക്ക് പോകുന്നതിന് മുൻപ് ഈ ചോദ്യത്തിനുള്ള സമയം തീർന്നു.",
  "The training set is used to fit the model. The test set is kept separate and estimates how well the model performs on data it has not seen.": "മോഡലിനെ പരിശീലിപ്പിക്കാൻ (fit) പരിശീലന സെറ്റ് (training set) ഉപയോഗിക്കുന്നു. പരീക്ഷണ സെറ്റ് (test set) വേറിട്ട് വെക്കുന്നു, മോഡൽ കണ്ടിട്ടില്ലാത്ത ഡാറ്റയിൽ എത്ര നന്നായി പ്രവർത്തിക്കുന്നു എന്ന് അത് കണക്കാക്കുന്നു.",
  "The two passwords do not match.": "രണ്ട് പാസ്‌വേഡുകളും പൊരുത്തപ്പെടുന്നില്ല.",

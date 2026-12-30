@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from
 import { Award, Bookmark, History, LayoutDashboard, LogOut, Menu, MessageCircle, Mic, Plus, Settings as SettingsIcon, User, X } from 'lucide-react';
 import { LogoMark, Wordmark } from './components/Art';
 import { currentAccount, FONT_FAMILY, useAppState } from './store';
-import { hasToken } from './services/api';
+import { hasToken, useServerWaking } from './services/api';
 import { loadRemoteData, signOut } from './services/session';
 import { setTranslationLanguage } from './services/translator';
 import { clearSyncError, reportSyncError, useSyncError } from './services/sync';
@@ -199,6 +199,18 @@ function Private({ children }: { children: ReactNode }) {
   return currentAccount(state) && hasToken() ? <Shell>{children}</Shell> : <Navigate to="/login" replace />;
 }
 
+// Shown on every page, the sign-in page included, while a request waits for the server to start.
+function ServerWakingNotice() {
+  const waking = useServerWaking();
+  if (!waking) return null;
+  return (
+    <div role="status" className="fixed inset-x-0 top-3 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-2 rounded-full border border-line bg-surface px-4 py-2 text-sm text-fg shadow-lift">
+      <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-accent" />
+      The server is starting up. This can take up to two minutes after a quiet spell.
+    </div>
+  );
+}
+
 export default function App() {
   const state = useAppState();
   const { settings, preferences } = state;
@@ -224,6 +236,8 @@ export default function App() {
   }, [settings.language, accountId]);
 
   return (
+    <>
+    <ServerWakingNotice />
     <Routes>
       <Route path="/login" element={<Auth mode="login" />} />
       <Route path="/register" element={<Auth mode="register" />} />
@@ -246,5 +260,6 @@ export default function App() {
       <Route path="/journeys/:id/final" element={<Private><FinalPage /></Private>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }

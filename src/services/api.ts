@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type {
   CertificateInfo,
   Account,
@@ -79,22 +80,64 @@ function messageFrom(data: unknown, status: number): string {
   return `Request failed (${status}).`;
 }
 
+// ---- Waiting for the server to wake up ----
+// The hosted backend sleeps when nobody has used it for a while. While it starts again (up to about
+// two minutes) it answers 502, 503 or 504. Requests then wait and try again instead of failing, and
+// a notice is shown (see ServerWakingNotice).
+const WAKE_DELAYS = [2000, 3000, 5000, 8000, 10000, 15000, 20000, 25000, 30000, 30000];
+let waiting = 0;
+const wakeListeners = new Set<() => void>();
+function setWaiting(change: number): void {
+  waiting += change;
+  wakeListeners.forEach((l) => l());
+}
+export function useServerWaking(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      wakeListeners.add(cb);
+      return () => {
+        wakeListeners.delete(cb);
+      };
+    },
+    () => waiting > 0,
+  );
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  let response: Response;
+  let response: Response | undefined;
+  let waited = false;
   try {
-    response = await fetch(`${API_URL}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
+    for (let attempt = 0; ; attempt++) {
+      let unreachable = false;
+      try {
+        response = await fetch(`${API_URL}${path}`, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      } catch {
+        unreachable = true;
+      }
+      // A 502, 503 or 504 comes from the host while the server starts, before the request reaches
+      // it, so it is safe to send again. No answer at all is retried only for reads, and not offline.
+      const retry = unreachable ? method === 'GET' && navigator.onLine !== false : [502, 503, 504].includes(response!.status);
+      if (!retry || attempt >= WAKE_DELAYS.length) break;
+      if (!waited) {
+        waited = true;
+        setWaiting(1);
+      }
+      await sleep(WAKE_DELAYS[attempt]);
+    }
+  } finally {
+    if (waited) setWaiting(-1);
   }
+  if (!response) throw new ApiError('Cannot reach the server. Check your connection and try again.', 0);
 
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => null);
